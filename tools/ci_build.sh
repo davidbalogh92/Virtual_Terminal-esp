@@ -11,7 +11,12 @@ if [ "${REV}" = "rev1" ]; then
   DEFAULTS="sdkconfig.defaults;config/rev1.defaults"
 fi
 
-idf.py -B "${BUILD_DIR}" -D SDKCONFIG="${BUILD_DIR}/sdkconfig" -D SDKCONFIG_DEFAULTS="${DEFAULTS}" build
+if ! idf.py -B "${BUILD_DIR}" -D SDKCONFIG="${BUILD_DIR}/sdkconfig" -D SDKCONFIG_DEFAULTS="${DEFAULTS}" build; then
+  # Az összes fordítási hiba kilistázása egyszerre (nem csak az elsőé)
+  echo "===== Minden hiba ====="
+  ninja -C "${BUILD_DIR}" -k 0 2>&1 | grep -E "error:|undefined reference|FAILED:" || true
+  exit 1
+fi
 
 VERSION=$(cat "${BUILD_DIR}/project_description.json" | python3 -c "import json,sys; print(json.load(sys.stdin)['project_version'])")
 OUT="out"

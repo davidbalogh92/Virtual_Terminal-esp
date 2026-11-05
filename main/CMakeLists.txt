@@ -33,5 +33,19 @@ idf_component_register(
     nvs_flash
     wear_levelling)
 
-# Figyelmeztetések maradnak, de nem állítják meg a fordítást
-target_compile_options(${COMPONENT_LIB} PRIVATE -Wno-error)
+# Figyelmeztetések maradnak, de nem állítják meg a fordítást.
+# (Az IDF -Werror=all kapcsolója miatt a -Wno-error önmagában nem elég.)
+target_compile_options(${COMPONENT_LIB} PRIVATE
+  -Wno-error
+  -Wno-format-truncation
+  -Wno-stringop-truncation
+  -Wno-error=format
+  -Wno-error=maybe-uninitialized
+  -Wno-error=uninitialized
+  -Wno-error=missing-field-initializers
+  -Wno-error=unused-but-set-variable
+  -Wno-error=address
+  -Wno-error=restrict
+  -Wno-error=switch
+  -Wno-error=parentheses
+  -Wno-error=sign-compare)

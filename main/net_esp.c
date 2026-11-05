@@ -19,6 +19,14 @@
 
 static const char *TAG = "net";
 
+/* Biztonságos szövegmásolás (mindig lezárja, nincs csonkolási figyelmeztetés) */
+static void copy_text(char *destination, size_t size, const char *source)
+{
+	const size_t length = strnlen(source, size - 1);
+	memcpy(destination, source, length);
+	destination[length] = '\0';
+}
+
 static net_config_t s_config;
 static net_status_t s_status = { .ota_progress_percent = -1 };
 static httpd_handle_t s_server = NULL;
@@ -55,14 +63,14 @@ static esp_err_t send_pool_list(httpd_req_t *req, const char *directory, const c
 		return ESP_OK;
 	}
 	struct dirent *entry;
-	char line[512];
+	char line[1200];
 	while ((entry = readdir(dir)) != NULL)
 	{
 		if (entry->d_name[0] == '.')
 		{
 			continue;
 		}
-		char path[300];
+		char path[600];
 		snprintf(path, sizeof(path), "%s/%s", directory, entry->d_name);
 		struct stat st;
 		if (stat(path, &st) != 0)
@@ -71,7 +79,7 @@ static esp_err_t send_pool_list(httpd_req_t *req, const char *directory, const c
 		}
 		if (S_ISDIR(st.st_mode))
 		{
-			char nested[64];
+			char nested[300];
 			snprintf(nested, sizeof(nested), "%s%s/", prefix, entry->d_name);
 			send_pool_list(req, path, nested);
 			continue;
@@ -323,9 +331,9 @@ static void net_task(void *arg)
 		uint8_t mac[6] = { 0 };
 		esp_read_mac(mac, ESP_MAC_BASE);
 		snprintf(s_status.ssid, sizeof(s_status.ssid), "ISOBUS-VT-%02X%02X", mac[4], mac[5]);
-		strncpy((char *)wifi.ap.ssid, s_status.ssid, sizeof(wifi.ap.ssid) - 1);
+		copy_text((char *)wifi.ap.ssid, sizeof(wifi.ap.ssid), s_status.ssid);
 		wifi.ap.ssid_len = (uint8_t)strlen(s_status.ssid);
-		strncpy((char *)wifi.ap.password, s_config.ap_password, sizeof(wifi.ap.password) - 1);
+		copy_text((char *)wifi.ap.password, sizeof(wifi.ap.password), s_config.ap_password);
 		wifi.ap.channel = 6;
 		wifi.ap.max_connection = 4;
 		wifi.ap.authmode = (strlen(s_config.ap_password) >= 8) ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_OPEN;
@@ -335,9 +343,9 @@ static void net_task(void *arg)
 	}
 	else
 	{
-		strncpy(s_status.ssid, s_config.sta_ssid, sizeof(s_status.ssid) - 1);
-		strncpy((char *)wifi.sta.ssid, s_config.sta_ssid, sizeof(wifi.sta.ssid) - 1);
-		strncpy((char *)wifi.sta.password, s_config.sta_password, sizeof(wifi.sta.password) - 1);
+		copy_text(s_status.ssid, sizeof(s_status.ssid), s_config.sta_ssid);
+		copy_text((char *)wifi.sta.ssid, sizeof(wifi.sta.ssid), s_config.sta_ssid);
+		copy_text((char *)wifi.sta.password, sizeof(wifi.sta.password), s_config.sta_password);
 		strcpy(s_status.ip, "-");
 		esp_wifi_set_mode(WIFI_MODE_STA);
 		esp_wifi_set_config(WIFI_IF_STA, &wifi);
