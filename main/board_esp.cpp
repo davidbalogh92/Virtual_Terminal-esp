@@ -1,0 +1,68 @@
+// board.hpp megvalósítás a Waveshare ESP32-P4-WIFI6-Touch-LCD-7B laphoz
+#include "board.hpp"
+
+#include "esp_app_desc.h"
+#include "esp_chip_info.h"
+#include "esp_heap_caps.h"
+#include "esp_system.h"
+
+#include <cstdio>
+
+extern "C" {
+bool board_bsp_display_start(void);
+void board_bsp_set_brightness(int percent);
+bool board_bsp_lock(int timeout_ms);
+void board_bsp_unlock(void);
+}
+
+namespace board
+{
+	bool display_start()
+	{
+		return board_bsp_display_start();
+	}
+
+	void set_brightness(std::uint8_t percent)
+	{
+		board_bsp_set_brightness(percent);
+	}
+
+	bool lvgl_lock(int timeoutMs)
+	{
+		return board_bsp_lock(timeoutMs);
+	}
+
+	void lvgl_unlock()
+	{
+		board_bsp_unlock();
+	}
+
+	std::uint32_t free_internal_ram()
+	{
+		return static_cast<std::uint32_t>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
+	}
+
+	std::uint32_t free_psram()
+	{
+		return static_cast<std::uint32_t>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+	}
+
+	std::string chip_description()
+	{
+		esp_chip_info_t info;
+		esp_chip_info(&info);
+		char buffer[48];
+		std::snprintf(buffer, sizeof(buffer), "ESP32-P4 rev%d.%d, %d mag", info.revision / 100, info.revision % 100, info.cores);
+		return buffer;
+	}
+
+	std::string firmware_version()
+	{
+		return esp_app_get_description()->version;
+	}
+
+	void restart()
+	{
+		esp_restart();
+	}
+} // namespace board

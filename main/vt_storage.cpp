@@ -1,0 +1,230 @@
+// Object pool verziók tárolása FAT fájlrendszeren (lásd vt_storage.hpp)
+#include "vt_storage.hpp"
+
+#include "vt_log.hpp"
+#include "vt_text.hpp"
+
+#include <cerrno>
+#include <cstdio>
+#include <dirent.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+namespace
+{
+	constexpr const char *TAG = "vt_storage";
+	constexpr const char *EXTENSION = ".iop";
+
+	bool ensure_directory(const std::string &path)
+	{
+		struct stat st;
+		if (0 == stat(path.c_str(), &st))
+		{
+			return S_ISDIR(st.st_mode);
+		}
+		return 0 == mkdir(path.c_str(), 0775);
+	}
+
+	bool ends_with(const std::string &text, const std::string &suffix)
+	{
+		return (text.size() >= suffix.size()) && (0 == text.compare(text.size() - suffix.size(), suffix.size(), suffix));
+	}
+
+	std::vector<std::string> list_directory(const std::string &path, bool directories)
+	{
+		std::vector<std::string> result;
+		DIR *dir = opendir(path.c_str());
+		if (nullptr == dir)
+		{
+			return result;
+		}
+		while (struct dirent *entry = readdir(dir))
+		{
+			const std::string name = entry->d_name;
+			if (("." == name) || (".." == name))
+			{
+				continue;
+			}
+			struct stat st;
+			const std::string full = path + "/" + name;
+			if (0 == stat(full.c_str(), &st))
+			{
+				if (S_ISDIR(st.st_mode) == directories)
+				{
+					result.push_back(name);
+				}
+			}
+		}
+		closedir(dir);
+		return result;
+	}
+
+	std::uint32_t file_size(const std::string &path)
+	{
+		struct stat st;
+		return (0 == stat(path.c_str(), &st)) ? static_cast<std::uint32_t>(st.st_size) : 0;
+	}
+} // namespace
+
+VtStorage::VtStorage(std::string root) :
+  rootDirectory(std::move(root))
+{
+}
+
+std::string VtStorage::name_to_hex(std::uint64_t clientName)
+{
+	char buffer[17];
+	std::snprintf(buffer, sizeof(buffer), "%016llx", static_cast<unsigned long long>(clientName));
+	return buffer;
+}
+
+std::string VtStorage::client_directory(std::uint64_t clientName) const
+{
+	return rootDirectory + "/" + name_to_hex(clientName);
+}
+
+std::string VtStorage::file_path(std::uint64_t clientName, const std::vector<std::uint8_t> &label) const
+{
+	return client_directory(clientName) + "/" + vt_text::hex_encode(label) + EXTENSION;
+}
+
+std::vector<std::vector<std::uint8_t>> VtStorage::list_labels(std::uint64_t clientName, std::size_t labelLength) const
+{
+	std::vector<std::vector<std::uint8_t>> labels;
+	for (const auto &file : list_directory(client_directory(clientName), false))
+	{
+		if (!ends_with(file, EXTENSION))
+		{
+			continue;
+		}
+		const std::string hex = file.substr(0, file.size() - std::string(EXTENSION).size());
+		std::vector<std::uint8_t> label;
+		if (vt_text::hex_decode(hex, label) && (label.size() == labelLength))
+		{
+			labels.push_back(label);
+		}
+	}
+	return labels;
+}
+
+std::vector<std::uint8_t> VtStorage::load(std::uint64_t clientName, const std::vector<std::uint8_t> &label) const
+{
+	std::vector<std::uint8_t> data;
+	const std::string path = file_path(clientName, label);
+	FILE *file = std::fopen(path.c_str(), "rb");
+	if (nullptr == file)
+	{
+		return data;
+	}
+	const std::uint32_t size = file_size(path);
+	data.resize(size);
+	if ((size > 0) && (std::fread(data.data(), 1, size, file) != size))
+	{
+		VT_LOGE(TAG, "Olvasási hiba: %s", path.c_str());
+		data.clear();
+	}
+	std::fclose(file);
+	return data;
+}
+
+bool VtStorage::save(std::uint64_t clientName, const std::vector<std::uint8_t> &label, const std::vector<std::uint8_t> &data)
+{
+	if (label.empty() || !ensure_directory(rootDirectory) || !ensure_directory(client_directory(clientName)))
+	{
+		VT_LOGE(TAG, "Nem hozható létre a könyvtár");
+		return false;
+	}
+	const std::string path = file_path(clientName, label);
+	FILE *file = std::fopen(path.c_str(), "ab");
+	if (nullptr == file)
+	{
+		VT_LOGE(TAG, "Nem nyitható meg írásra: %s (errno %d)", path.c_str(), errno);
+		return false;
+	}
+	const bool ok = data.empty() || (std::fwrite(data.data(), 1, data.size(), file) == data.size());
+	const bool closed = (0 == std::fclose(file));
+	VT_LOGI(TAG, "Pool mentve: %s (+%u bájt)", path.c_str(), static_cast<unsigned>(data.size()));
+	return ok && closed;
+}
+
+bool VtStorage::remove(std::uint64_t clientName, const std::vector<std::uint8_t> &label)
+{
+	return 0 == unlink(file_path(clientName, label).c_str());
+}
+
+bool VtStorage::remove_all(std::uint64_t clientName, std::size_t labelLength)
+{
+	bool any = false;
+	for (const auto &label : list_labels(clientName, labelLength))
+	{
+		any = remove(clientName, label) || any;
+	}
+	return any;
+}
+
+std::vector<VtStorage::StoredPool> VtStorage::list_all() const
+{
+	std::vector<StoredPool> pools;
+	for (const auto &client : list_directory(rootDirectory, true))
+	{
+		if (16 != client.size())
+		{
+			continue; // pl. "dump"
+		}
+		const std::string dir = rootDirectory + "/" + client;
+		for (const auto &file : list_directory(dir, false))
+		{
+			if (!ends_with(file, EXTENSION))
+			{
+				continue;
+			}
+			StoredPool pool;
+			pool.clientName = client;
+			pool.path = dir + "/" + file;
+			pool.sizeBytes = file_size(pool.path);
+			vt_text::hex_decode(file.substr(0, file.size() - std::string(EXTENSION).size()), pool.label);
+			pools.push_back(pool);
+		}
+	}
+	return pools;
+}
+
+bool VtStorage::remove_path(const std::string &path)
+{
+	return 0 == unlink(path.c_str());
+}
+
+bool VtStorage::remove_everything()
+{
+	bool ok = true;
+	for (const auto &pool : list_all())
+	{
+		ok = remove_path(pool.path) && ok;
+	}
+	return ok;
+}
+
+bool VtStorage::write_dump(std::uint64_t clientName, const std::vector<std::vector<std::uint8_t>> &iopParts)
+{
+	const std::string dumpDir = rootDirectory + "/dump";
+	if (!ensure_directory(rootDirectory) || !ensure_directory(dumpDir))
+	{
+		return false;
+	}
+	const std::string path = dumpDir + "/" + name_to_hex(clientName) + EXTENSION;
+	FILE *file = std::fopen(path.c_str(), "wb");
+	if (nullptr == file)
+	{
+		return false;
+	}
+	bool ok = true;
+	std::size_t total = 0;
+	for (const auto &part : iopParts)
+	{
+		ok = ok && (part.empty() || (std::fwrite(part.data(), 1, part.size(), file) == part.size()));
+		total += part.size();
+	}
+	ok = (0 == std::fclose(file)) && ok;
+	VT_LOGI(TAG, "Feltöltött pool elmentve hibakereséshez: %s (%u bájt)", path.c_str(), static_cast<unsigned>(total));
+	return ok;
+}

@@ -1,0 +1,176 @@
+// Egyszerű, függőség nélküli tesztfuttató (CI-ben és PC-n is fut)
+#include "vt_storage.hpp"
+#include "vt_text.hpp"
+
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+#include <unistd.h>
+
+namespace
+{
+	int failures = 0;
+	int checks = 0;
+
+	void check(bool condition, const char *expression, const char *file, int line)
+	{
+		checks++;
+		if (!condition)
+		{
+			failures++;
+			std::printf("HIBA %s:%d: %s\n", file, line, expression);
+		}
+	}
+
+	template<typename A, typename B>
+	void check_equal(const A &actual, const B &expected, const char *expression, const char *file, int line)
+	{
+		checks++;
+		if (!(actual == expected))
+		{
+			failures++;
+			std::printf("HIBA %s:%d: %s\n", file, line, expression);
+		}
+	}
+} // namespace
+
+#define CHECK(x) check((x), #x, __FILE__, __LINE__)
+#define CHECK_EQ(a, b) check_equal((a), (b), #a " == " #b, __FILE__, __LINE__)
+
+using namespace vt_text;
+
+static void test_charset()
+{
+	// Latin-1: á (0xE1) és é (0xE9)
+	CHECK_EQ(vt_string_to_utf8(std::string("\xE1\xE9"), 0), std::string("\xC3\xA1\xC3\xA9"));
+	// Latin-2: ő (0xF5) és ű (0xFB) – Latin-1-ben ezek õ és û lennének
+	CHECK_EQ(vt_string_to_utf8(std::string("\xF5\xFB"), 2), std::string("\xC5\x91\xC5\xB1"));
+	CHECK_EQ(vt_string_to_utf8(std::string("\xF5"), 0), std::string("\xC3\xB5"));
+	// Sortörések: CR LF, LF CR, CR, LF mind egy sortörés
+	CHECK_EQ(vt_string_to_utf8("a\r\nb\n\rc\rd\ne", 0), std::string("a\nb\nc\nd\ne"));
+	// Két egymás utáni LF két sortörés
+	CHECK_EQ(vt_string_to_utf8("a\n\nb", 0), std::string("a\n\nb"));
+	// UTF-16LE BOM-mal: "Ő" (U+0150)
+	CHECK_EQ(vt_string_to_utf8(std::string("\xFF\xFE\x50\x01", 4), 0), std::string("\xC5\x90"));
+	// Üres string
+	CHECK_EQ(vt_string_to_utf8("", 0), std::string(""));
+	// Visszaalakítás Latin-2-be
+	CHECK_EQ(utf8_to_vt_string("\xC5\x91\xC5\xB1", 2), std::string("\xF5\xFB"));
+	// Nem ábrázolható karakter → '?'
+	CHECK_EQ(utf8_to_vt_string("\xC5\x91", 0), std::string("?"));
+	CHECK_EQ(utf8_to_vt_string("abc", 2), std::string("abc"));
+}
+
+static void test_number_format()
+{
+	NumberFormat f;
+	f.decimals = 1;
+	CHECK_EQ(format_number(12.34, f), std::string("12.3"));
+	CHECK_EQ(format_number(12.36, f), std::string("12.4"));
+	f.truncate = true;
+	CHECK_EQ(format_number(12.39, f), std::string("12.3"));
+	f.truncate = false;
+	f.decimalSymbol = ',';
+	CHECK_EQ(format_number(1.5, f), std::string("1,5"));
+
+	NumberFormat zero;
+	zero.zeroAsBlank = true;
+	CHECK_EQ(format_number(0.0, zero), std::string(""));
+	CHECK_EQ(format_number(0.4, zero), std::string("")); // kerekítve 0
+	CHECK_EQ(format_number(0.6, zero), std::string("1"));
+
+	NumberFormat negativeZero;
+	negativeZero.decimals = 1;
+	CHECK_EQ(format_number(-0.01, negativeZero), std::string("0.0")); // nincs "-0.0"
+
+	NumberFormat leading;
+	leading.leadingZeros = true;
+	leading.fieldWidthChars = 5;
+	CHECK_EQ(format_number(42.0, leading), std::string("00042"));
+	CHECK_EQ(format_number(-42.0, leading), std::string("-0042"));
+	leading.fieldWidthChars = 2;
+	CHECK_EQ(format_number(12345.0, leading), std::string("12345")); // nem vágjuk le
+
+	// (nyers + eltolás) * skála
+	CHECK(std::abs(scaled_value(1000, -500, 0.1f) - 50.0) < 1e-6);
+}
+
+static void test_displayed_to_raw()
+{
+	// 0.1 skála, 0 eltolás: 12.3 → 123
+	CHECK_EQ(displayed_to_raw(12.3, 0, 0.1f, 0, 1000), 123u);
+	// Kerekítés
+	CHECK_EQ(displayed_to_raw(12.36, 0, 0.1f, 0, 1000), 124u);
+	// Tartományba szorítás
+	CHECK_EQ(displayed_to_raw(500.0, 0, 0.1f, 0, 1000), 1000u);
+	CHECK_EQ(displayed_to_raw(-5.0, 0, 1.0f, 10, 20), 10u);
+	// Eltolással: kijelzett = (nyers - 100) * 1 → nyers = kijelzett + 100
+	CHECK_EQ(displayed_to_raw(-50.0, -100, 1.0f, 0, 1000), 50u);
+	// Nulla skála nem oszt nullával
+	CHECK_EQ(displayed_to_raw(5.0, 0, 0.0f, 7, 9), 7u);
+}
+
+static void test_font_sizes()
+{
+	std::uint16_t w = 0;
+	std::uint16_t h = 0;
+	font_size_pixels(2, w, h);
+	CHECK(8 == w && 12 == h);
+	font_size_pixels(14, w, h);
+	CHECK(128 == w && 192 == h);
+	font_size_pixels(200, w, h); // érvénytelen → 8x12
+	CHECK(8 == w && 12 == h);
+}
+
+static void test_hex()
+{
+	const std::vector<std::uint8_t> data = { 0x00, 0x7F, 0xAB, 0xFF };
+	CHECK_EQ(hex_encode(data), std::string("007fabff"));
+	std::vector<std::uint8_t> decoded;
+	CHECK(hex_decode("007fabff", decoded));
+	CHECK(decoded == data);
+	CHECK(hex_decode("007FABFF", decoded));
+	CHECK(!hex_decode("abc", decoded)); // páratlan hossz
+	CHECK(!hex_decode("zz", decoded));
+	CHECK(decoded.empty());
+}
+
+static void test_storage()
+{
+	char directory[] = "/tmp/vt_test_XXXXXX";
+	CHECK(nullptr != mkdtemp(directory));
+	VtStorage storage(directory);
+	const std::uint64_t name = 0xA00086000C2E0001ull;
+	const std::vector<std::uint8_t> label = { 'V', 'E', 'R', '0', '0', '0', '1' };
+
+	CHECK(storage.list_labels(name, 7).empty());
+	CHECK(storage.save(name, label, { 1, 2, 3 }));
+	CHECK(storage.save(name, label, { 4, 5 })); // hozzáfűz
+	const auto loaded = storage.load(name, label);
+	CHECK(loaded == std::vector<std::uint8_t>({ 1, 2, 3, 4, 5 }));
+	CHECK_EQ(storage.list_labels(name, 7).size(), 1u);
+	CHECK(storage.list_labels(name, 32).empty()); // más hosszú címkék külön
+	CHECK_EQ(storage.list_all().size(), 1u);
+	CHECK(storage.remove(name, label));
+	CHECK(storage.load(name, label).empty());
+	CHECK(!storage.remove(name, label));
+
+	CHECK(storage.write_dump(name, { { 9, 9 }, { 8 } }));
+	CHECK(storage.list_all().empty()); // a dump nem "mentett verzió"
+	CHECK(storage.save(name, label, { 1 }));
+	CHECK(storage.remove_everything());
+	CHECK(storage.list_all().empty());
+}
+
+int main()
+{
+	test_charset();
+	test_number_format();
+	test_displayed_to_raw();
+	test_font_sizes();
+	test_hex();
+	test_storage();
+	std::printf("%d ellenőrzés, %d hiba\n", checks, failures);
+	return (0 == failures) ? EXIT_SUCCESS : EXIT_FAILURE;
+}

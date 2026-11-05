@@ -1,0 +1,750 @@
+// A terminál saját felülete (lásd ui_shell.hpp)
+#include "ui_shell.hpp"
+
+#include "board.hpp"
+#include "isobus_task.hpp"
+#include "net.h"
+#include "vt_fonts.hpp"
+#include "vt_layout.hpp"
+#include "vt_log.hpp"
+#include "vt_text.hpp"
+
+#include <cstdio>
+#include <mutex>
+#include <string>
+
+namespace
+{
+	constexpr const char *TAG = "ui";
+
+	const lv_color_t COLOUR_SIDEBAR = lv_color_make(0x18, 0x1c, 0x22);
+	const lv_color_t COLOUR_PANEL = lv_color_make(0x22, 0x27, 0x2e);
+	const lv_color_t COLOUR_ACCENT = lv_color_make(0xFF, 0xB0, 0x20);
+	const lv_color_t COLOUR_TEXT = lv_color_make(0xE8, 0xE8, 0xE8);
+	const lv_color_t COLOUR_DIM = lv_color_make(0x9A, 0xA4, 0xAE);
+
+	constexpr int TILE_SIZE = 96;
+	constexpr std::uint32_t REBUILD_INTERVAL_MS = 80;
+	constexpr std::uint32_t SIDEBAR_INTERVAL_MS = 300;
+	constexpr std::uint32_t STATUS_INTERVAL_MS = 1000;
+	constexpr std::uint32_t BRIGHTNESS_SAVE_DELAY_MS = 3000;
+
+	struct Language
+	{
+		const char *code;
+		const char *country;
+	};
+	constexpr Language LANGUAGES[] = { { "hu", "HU" }, { "en", "GB" }, { "de", "DE" } };
+
+	lv_obj_t *plain(lv_obj_t *parent)
+	{
+		lv_obj_t *object = lv_obj_create(parent);
+		lv_obj_remove_style_all(object);
+		lv_obj_remove_flag(object, LV_OBJ_FLAG_SCROLLABLE);
+		return object;
+	}
+
+	lv_obj_t *text(lv_obj_t *parent, const char *content, int size, lv_color_t colour, bool bold = false)
+	{
+		lv_obj_t *label = lv_label_create(parent);
+		lv_label_set_text(label, content);
+		lv_obj_set_style_text_font(label, vt_fonts::ui(size, bold), 0);
+		lv_obj_set_style_text_color(label, colour, 0);
+		return label;
+	}
+
+	lv_obj_t *button(lv_obj_t *parent, const char *content, lv_color_t colour)
+	{
+		lv_obj_t *b = lv_button_create(parent);
+		lv_obj_set_height(b, 56);
+		lv_obj_set_style_bg_color(b, colour, 0);
+		lv_obj_set_style_pad_hor(b, 20, 0);
+		lv_obj_t *label = text(b, content, 20, lv_color_white(), true);
+		lv_obj_center(label);
+		return b;
+	}
+
+	std::string printable_label(const std::vector<std::uint8_t> &label)
+	{
+		std::string out;
+		for (auto c : label)
+		{
+			out.push_back(((c >= 0x20) && (c < 0x7F)) ? static_cast<char>(c) : '.');
+		}
+		return out;
+	}
+} // namespace
+
+UiShell::UiShell(EspVtServer &vtServer, VtRenderer &vtRenderer) :
+  server(vtServer),
+  renderer(vtRenderer),
+  input(vtServer, vtRenderer)
+{
+}
+
+void UiShell::create()
+{
+	pending = app_settings();
+
+	lv_obj_t *screen = lv_screen_active();
+	lv_obj_remove_flag(screen, LV_OBJ_FLAG_SCROLLABLE);
+	lv_obj_set_style_bg_color(screen, lv_color_black(), 0);
+	lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, 0);
+
+	create_vt_area(screen);
+	create_settings(screen);
+	create_sidebar(screen);
+
+	renderer.set_areas(maskArea, softKeyArea);
+	renderer.onInputRequested = [this](std::uint16_t objectId, isobus::VirtualTerminalObjectType type) {
+		input.open(objectId, type);
+	};
+
+	lv_timer_create(on_timer, 50, this);
+	refresh_status();
+}
+
+// ---- Oldalsáv ------------------------------------------------------------------------------
+
+void UiShell::create_sidebar(lv_obj_t *screen)
+{
+	sidebar = plain(screen);
+	lv_obj_set_pos(sidebar, 0, 0);
+	lv_obj_set_size(sidebar, vt_layout::SIDEBAR_W, vt_layout::SCREEN_H);
+	lv_obj_set_style_bg_color(sidebar, COLOUR_SIDEBAR, 0);
+	lv_obj_set_style_bg_opa(sidebar, LV_OPA_COVER, 0);
+
+	// Beállítások gomb (legfelül)
+	settingsButton = lv_button_create(sidebar);
+	lv_obj_set_size(settingsButton, TILE_SIZE, 64);
+	lv_obj_set_pos(settingsButton, (vt_layout::SIDEBAR_W - TILE_SIZE) / 2, 8);
+	lv_obj_set_style_bg_color(settingsButton, lv_color_make(0x35, 0x3d, 0x48), 0);
+	lv_obj_t *gear = lv_label_create(settingsButton);
+	lv_label_set_text(gear, LV_SYMBOL_SETTINGS);
+	lv_obj_set_style_text_font(gear, &lv_font_montserrat_36, 0);
+	lv_obj_center(gear);
+	lv_obj_add_event_cb(settingsButton, on_settings_button, LV_EVENT_CLICKED, this);
+
+	// A betöltött gépek (munkakészletek) ikonjai
+	workingSetList = plain(sidebar);
+	lv_obj_set_pos(workingSetList, 0, 84);
+	lv_obj_set_size(workingSetList, vt_layout::SIDEBAR_W, vt_layout::SCREEN_H - 84 - 190);
+	lv_obj_set_flex_flow(workingSetList, LV_FLEX_FLOW_COLUMN);
+	lv_obj_set_flex_align(workingSetList, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+	lv_obj_set_style_pad_row(workingSetList, 10, 0);
+	lv_obj_add_flag(workingSetList, LV_OBJ_FLAG_SCROLLABLE);
+	lv_obj_set_scroll_dir(workingSetList, LV_DIR_VER);
+
+	// Gyors fényerő állító (legalul)
+	lv_obj_t *sun = text(sidebar, "\xE2\x98\x80", 30, COLOUR_DIM); // ☀
+	lv_obj_align(sun, LV_ALIGN_BOTTOM_MID, 0, -164);
+
+	brightnessSlider = lv_slider_create(sidebar);
+	lv_slider_set_orientation(brightnessSlider, LV_SLIDER_ORIENTATION_VERTICAL);
+	lv_slider_set_range(brightnessSlider, 5, 100);
+	lv_slider_set_value(brightnessSlider, app_settings().brightnessPercent, LV_ANIM_OFF);
+	lv_obj_set_size(brightnessSlider, 28, 136);
+	lv_obj_align(brightnessSlider, LV_ALIGN_BOTTOM_MID, 0, -16);
+	lv_obj_set_style_bg_color(brightnessSlider, COLOUR_ACCENT, LV_PART_INDICATOR);
+	lv_obj_set_style_bg_color(brightnessSlider, lv_color_white(), LV_PART_KNOB);
+	lv_obj_set_ext_click_area(brightnessSlider, 20);
+	lv_obj_add_event_cb(brightnessSlider, on_brightness, LV_EVENT_VALUE_CHANGED, this);
+}
+
+void UiShell::refresh_sidebar()
+{
+	lv_obj_clean(workingSetList);
+	tileWorkingSets.clear();
+
+	const auto active = server.active_working_set();
+
+	for (const auto &workingSet : server.working_sets())
+	{
+		const std::size_t index = tileWorkingSets.size();
+		tileWorkingSets.push_back(workingSet);
+
+		lv_obj_t *tile = plain(workingSetList);
+		lv_obj_set_size(tile, TILE_SIZE, TILE_SIZE);
+		lv_obj_set_style_radius(tile, 8, 0);
+		lv_obj_set_style_clip_corner(tile, true, 0);
+		lv_obj_set_style_bg_color(tile, COLOUR_PANEL, 0);
+		lv_obj_set_style_bg_opa(tile, LV_OPA_COVER, 0);
+		lv_obj_set_style_border_width(tile, (workingSet == active) ? 4 : 1, 0);
+		lv_obj_set_style_border_color(tile, (workingSet == active) ? COLOUR_ACCENT : lv_color_make(0x50, 0x58, 0x64), 0);
+		lv_obj_add_flag(tile, LV_OBJ_FLAG_CLICKABLE);
+		lv_obj_set_user_data(tile, reinterpret_cast<void *>(index));
+		lv_obj_add_event_cb(tile, on_working_set_tile, LV_EVENT_CLICKED, this);
+
+		float progress = 0.0f;
+		if (server.is_ready(workingSet))
+		{
+			lv_obj_t *icon = plain(tile);
+			lv_obj_set_size(icon, TILE_SIZE - 8, TILE_SIZE - 8);
+			lv_obj_remove_flag(icon, LV_OBJ_FLAG_CLICKABLE);
+			lv_obj_center(icon);
+			renderer.render_working_set_icon(icon, workingSet, TILE_SIZE - 8);
+		}
+		else if (server.is_loading(workingSet, progress))
+		{
+			lv_obj_t *label = text(tile, "Betöltés", 14, COLOUR_TEXT);
+			lv_obj_align(label, LV_ALIGN_TOP_MID, 0, 18);
+			lv_obj_t *bar = lv_bar_create(tile);
+			lv_obj_set_size(bar, TILE_SIZE - 20, 12);
+			lv_obj_align(bar, LV_ALIGN_CENTER, 0, 12);
+			lv_bar_set_range(bar, 0, 100);
+			lv_bar_set_value(bar, static_cast<std::int32_t>(progress), LV_ANIM_OFF);
+			lv_obj_set_style_bg_color(bar, COLOUR_ACCENT, LV_PART_INDICATOR);
+			lv_obj_remove_flag(bar, LV_OBJ_FLAG_CLICKABLE);
+			lv_obj_remove_flag(label, LV_OBJ_FLAG_CLICKABLE);
+		}
+		else if (server.is_rejected(workingSet))
+		{
+			lv_obj_t *label = text(tile, "Hibás\npool", 16, lv_color_make(0xFF, 0x60, 0x60), true);
+			lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
+			lv_obj_center(label);
+		}
+		else
+		{
+			lv_obj_t *label = text(tile, "...", 24, COLOUR_DIM, true);
+			lv_obj_center(label);
+		}
+
+		// Forrás cím a csempe alján
+		if (nullptr != workingSet->get_control_function())
+		{
+			char address[8];
+			std::snprintf(address, sizeof(address), "%02X", workingSet->get_control_function()->get_address());
+			lv_obj_t *label = text(tile, address, 11, COLOUR_DIM);
+			lv_obj_align(label, LV_ALIGN_BOTTOM_RIGHT, -4, -2);
+		}
+	}
+}
+
+// ---- VT terület -------------------------------------------------------------------------
+
+void UiShell::create_vt_area(lv_obj_t *screen)
+{
+	vtArea = plain(screen);
+	lv_obj_set_pos(vtArea, vt_layout::SIDEBAR_W, 0);
+	lv_obj_set_size(vtArea, vt_layout::SCREEN_W - vt_layout::SIDEBAR_W, vt_layout::SCREEN_H);
+
+	maskArea = plain(vtArea);
+	lv_obj_set_pos(maskArea, 0, 0);
+	lv_obj_set_size(maskArea, vt_layout::MASK_SIZE, vt_layout::MASK_SIZE);
+	lv_obj_set_style_bg_color(maskArea, lv_color_black(), 0);
+	lv_obj_set_style_bg_opa(maskArea, LV_OPA_COVER, 0);
+
+	softKeyArea = plain(vtArea);
+	lv_obj_set_pos(softKeyArea, vt_layout::MASK_SIZE, 0);
+	lv_obj_set_size(softKeyArea, vt_layout::SOFTKEY_W, vt_layout::SCREEN_H);
+	lv_obj_set_style_bg_color(softKeyArea, lv_color_make(0x30, 0x30, 0x30), 0);
+	lv_obj_set_style_bg_opa(softKeyArea, LV_OPA_COVER, 0);
+
+	// Állapot panel, amikor nincs aktív gép
+	statusPanel = plain(vtArea);
+	lv_obj_set_size(statusPanel, vt_layout::SCREEN_W - vt_layout::SIDEBAR_W, vt_layout::SCREEN_H);
+	lv_obj_set_style_bg_color(statusPanel, lv_color_make(0x10, 0x13, 0x17), 0);
+	lv_obj_set_style_bg_opa(statusPanel, LV_OPA_COVER, 0);
+
+	lv_obj_t *title = text(statusPanel, "ISOBUS Virtual Terminal", 36, COLOUR_TEXT, true);
+	lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 120);
+	statusLabel = text(statusPanel, "", 22, COLOUR_DIM);
+	lv_obj_set_style_text_align(statusLabel, LV_TEXT_ALIGN_CENTER, 0);
+	lv_obj_align(statusLabel, LV_ALIGN_TOP_MID, 0, 200);
+}
+
+void UiShell::refresh_status()
+{
+	const auto can = isobus_task::status();
+	net_status_t net;
+	net_get_status(&net);
+
+	char buffer[400];
+	std::string wifi = "Wi-Fi: kikapcsolva";
+	if (NET_MODE_OFF != net.mode)
+	{
+		wifi = std::string("Wi-Fi: ") + net.ssid + (net.connected ? (std::string("  (http://") + net.ip + ")") : std::string("  (nincs kapcsolat)"));
+	}
+	std::snprintf(buffer,
+	              sizeof(buffer),
+	              "Várakozás ISOBUS gépre...\n\nCAN: %s   cím: %s   buszterhelés: %.0f%%\nVT%u, verzió %u\n%s",
+	              can.canRunning ? "rendben" : "HIBA",
+	              can.addressValid ? (std::string("0x") + vt_text::hex_encode(&can.address, 1)).c_str() : "nincs",
+	              static_cast<double>(can.busloadPercent),
+	              static_cast<unsigned>(app_settings().vtFunctionInstance + 1),
+	              static_cast<unsigned>(app_settings().vtVersion),
+	              wifi.c_str());
+	lv_label_set_text(statusLabel, buffer);
+}
+
+void UiShell::show_identify()
+{
+	if (nullptr == identifyOverlay)
+	{
+		identifyOverlay = plain(lv_layer_top());
+		lv_obj_set_size(identifyOverlay, 360, 240);
+		lv_obj_center(identifyOverlay);
+		lv_obj_set_style_bg_color(identifyOverlay, COLOUR_ACCENT, 0);
+		lv_obj_set_style_bg_opa(identifyOverlay, LV_OPA_COVER, 0);
+		lv_obj_set_style_radius(identifyOverlay, 16, 0);
+		lv_obj_remove_flag(identifyOverlay, LV_OBJ_FLAG_CLICKABLE);
+		char number[8];
+		std::snprintf(number, sizeof(number), "VT%u", static_cast<unsigned>(app_settings().vtFunctionInstance + 1));
+		lv_obj_t *label = text(identifyOverlay, number, 120, lv_color_black(), true);
+		lv_obj_center(label);
+	}
+	lv_obj_remove_flag(identifyOverlay, LV_OBJ_FLAG_HIDDEN);
+	identifyUntilMs = lv_tick_get() + 3000;
+}
+
+// ---- Beállítások ----------------------------------------------------------------------------
+
+lv_obj_t *UiShell::add_section(const char *title)
+{
+	lv_obj_t *section = lv_obj_create(settingsView);
+	lv_obj_set_width(section, lv_pct(100));
+	lv_obj_set_height(section, LV_SIZE_CONTENT);
+	lv_obj_set_style_bg_color(section, COLOUR_PANEL, 0);
+	lv_obj_set_style_border_width(section, 0, 0);
+	lv_obj_set_style_radius(section, 10, 0);
+	lv_obj_set_style_pad_all(section, 14, 0);
+	lv_obj_set_flex_flow(section, LV_FLEX_FLOW_COLUMN);
+	lv_obj_set_style_pad_row(section, 10, 0);
+	lv_obj_remove_flag(section, LV_OBJ_FLAG_SCROLLABLE);
+	text(section, title, 22, COLOUR_ACCENT, true);
+	return section;
+}
+
+lv_obj_t *UiShell::add_row(lv_obj_t *section, const char *label)
+{
+	lv_obj_t *row = plain(section);
+	lv_obj_set_width(row, lv_pct(100));
+	lv_obj_set_height(row, LV_SIZE_CONTENT);
+	lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+	lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+	text(row, label, 20, COLOUR_TEXT);
+	return row;
+}
+
+lv_obj_t *UiShell::add_dropdown(lv_obj_t *section, const char *label, const char *options, std::uint32_t selected)
+{
+	lv_obj_t *row = add_row(section, label);
+	lv_obj_t *dropdown = lv_dropdown_create(row);
+	lv_dropdown_set_options(dropdown, options);
+	lv_dropdown_set_selected(dropdown, selected);
+	lv_obj_set_width(dropdown, 360);
+	lv_obj_set_style_text_font(dropdown, vt_fonts::ui(20), 0);
+	lv_obj_set_style_text_font(lv_dropdown_get_list(dropdown), vt_fonts::ui(22), 0);
+	return dropdown;
+}
+
+lv_obj_t *UiShell::add_textarea(lv_obj_t *section, const char *label, const std::string &value, bool password)
+{
+	lv_obj_t *row = add_row(section, label);
+	lv_obj_t *area = lv_textarea_create(row);
+	lv_textarea_set_one_line(area, true);
+	lv_textarea_set_password_mode(area, password);
+	lv_textarea_set_text(area, value.c_str());
+	lv_obj_set_width(area, 360);
+	lv_obj_set_style_text_font(area, vt_fonts::ui(20), 0);
+	lv_obj_add_event_cb(area, on_textarea_focus, LV_EVENT_ALL, this);
+	return area;
+}
+
+void UiShell::create_settings(lv_obj_t *screen)
+{
+	settingsView = lv_obj_create(screen);
+	lv_obj_set_pos(settingsView, vt_layout::SIDEBAR_W, 0);
+	lv_obj_set_size(settingsView, vt_layout::SCREEN_W - vt_layout::SIDEBAR_W, vt_layout::SCREEN_H);
+	lv_obj_set_style_bg_color(settingsView, lv_color_make(0x14, 0x17, 0x1c), 0);
+	lv_obj_set_style_border_width(settingsView, 0, 0);
+	lv_obj_set_style_radius(settingsView, 0, 0);
+	lv_obj_set_style_pad_all(settingsView, 16, 0);
+	lv_obj_set_style_pad_row(settingsView, 14, 0);
+	lv_obj_set_flex_flow(settingsView, LV_FLEX_FLOW_COLUMN);
+	lv_obj_set_scroll_dir(settingsView, LV_DIR_VER);
+	lv_obj_add_flag(settingsView, LV_OBJ_FLAG_HIDDEN);
+
+	text(settingsView, "Beállítások", 32, COLOUR_TEXT, true);
+
+	// -- Terminál --
+	lv_obj_t *terminal = add_section("Terminál");
+	versionDropdown = add_dropdown(terminal, "Jelentett VT verzió", "VT3\nVT4\nVT5\nVT6", static_cast<std::uint32_t>(pending.vtVersion - 3));
+	std::uint32_t languageIndex = 0;
+	for (std::uint32_t i = 0; i < (sizeof(LANGUAGES) / sizeof(LANGUAGES[0])); i++)
+	{
+		if (pending.language == LANGUAGES[i].code)
+		{
+			languageIndex = i;
+		}
+	}
+	languageDropdown = add_dropdown(terminal, "Nyelv (a gépeknek küldve)", "Magyar\nEnglish\nDeutsch", languageIndex);
+	instanceDropdown = add_dropdown(terminal, "Terminál száma", "VT1\nVT2\nVT3\nVT4", pending.vtFunctionInstance);
+
+	// -- Wi-Fi --
+	lv_obj_t *wifi = add_section("Wi-Fi és firmware frissítés");
+	wifiDropdown = add_dropdown(wifi, "Wi-Fi mód", "Kikapcsolva\nSaját hálózat (AP)\nCsatlakozás hálózathoz", static_cast<std::uint32_t>(pending.wifiMode));
+	apPasswordArea = add_textarea(wifi, "Saját hálózat jelszava", pending.apPassword, false);
+	staSsidArea = add_textarea(wifi, "Hálózat neve (kliens)", pending.staSsid, false);
+	staPasswordArea = add_textarea(wifi, "Hálózat jelszava (kliens)", pending.staPassword, true);
+	lv_obj_t *otaHint = text(wifi, "Frissítés: csatlakozz a terminál Wi-Fi hálózatára, nyisd meg böngészőben a lent látható címet, és töltsd fel az app .bin fájlt.", 16, COLOUR_DIM);
+	lv_label_set_long_mode(otaHint, LV_LABEL_LONG_MODE_WRAP);
+	lv_obj_set_width(otaHint, lv_pct(100));
+
+	// -- Mentett poolok --
+	lv_obj_t *pools = add_section("Mentett object poolok");
+	poolList = plain(pools);
+	lv_obj_set_width(poolList, lv_pct(100));
+	lv_obj_set_height(poolList, LV_SIZE_CONTENT);
+	lv_obj_set_flex_flow(poolList, LV_FLEX_FLOW_COLUMN);
+	lv_obj_set_style_pad_row(poolList, 6, 0);
+	lv_obj_t *deleteAll = button(pools, "Összes mentett pool törlése", lv_color_make(0x80, 0x30, 0x30));
+	lv_obj_add_event_cb(deleteAll, on_delete_all_pools, LV_EVENT_CLICKED, this);
+
+	// -- Hibakeresés / információ --
+	lv_obj_t *debug = add_section("Hibakeresés");
+	lv_obj_t *dumpRow = add_row(debug, "Feltöltött poolok mentése (dump)");
+	dumpSwitch = lv_switch_create(dumpRow);
+	lv_obj_set_size(dumpSwitch, 70, 36);
+	if (pending.dumpReceivedPools)
+	{
+		lv_obj_add_state(dumpSwitch, LV_STATE_CHECKED);
+	}
+	infoLabel = text(debug, "", 18, COLOUR_DIM);
+	lv_label_set_long_mode(infoLabel, LV_LABEL_LONG_MODE_WRAP);
+	lv_obj_set_width(infoLabel, lv_pct(100));
+
+	// -- Gombok --
+	lv_obj_t *buttons = plain(settingsView);
+	lv_obj_set_width(buttons, lv_pct(100));
+	lv_obj_set_height(buttons, LV_SIZE_CONTENT);
+	lv_obj_set_flex_flow(buttons, LV_FLEX_FLOW_ROW);
+	lv_obj_set_style_pad_column(buttons, 16, 0);
+	lv_obj_t *save = button(buttons, "Mentés és újraindítás", lv_color_make(0x2E, 0x7D, 0x32));
+	lv_obj_add_event_cb(save, on_save_restart, LV_EVENT_CLICKED, this);
+	lv_obj_t *restart = button(buttons, "Újraindítás", lv_color_make(0x45, 0x4f, 0x5a));
+	lv_obj_add_event_cb(restart, on_restart, LV_EVENT_CLICKED, this);
+
+	// Billentyűzet a szövegmezőkhöz (a képernyő alján, csak szerkesztéskor)
+	keyboard = lv_keyboard_create(lv_layer_top());
+	lv_obj_set_size(keyboard, vt_layout::SCREEN_W - vt_layout::SIDEBAR_W, 280);
+	lv_obj_align(keyboard, LV_ALIGN_BOTTOM_RIGHT, 0, 0);
+	lv_obj_set_style_text_font(keyboard, &lv_font_montserrat_28, 0);
+	lv_obj_add_flag(keyboard, LV_OBJ_FLAG_HIDDEN);
+	lv_obj_add_event_cb(keyboard, on_keyboard_done, LV_EVENT_ALL, this);
+}
+
+void UiShell::show_settings(bool show)
+{
+	settingsVisible = show;
+	if (show)
+	{
+		lv_obj_remove_flag(settingsView, LV_OBJ_FLAG_HIDDEN);
+		lv_obj_scroll_to_y(settingsView, 0, LV_ANIM_OFF);
+		lastPoolsCounter = 0xFFFFFFFF; // lista frissítés
+		refresh_settings_info();
+	}
+	else
+	{
+		lv_obj_add_flag(settingsView, LV_OBJ_FLAG_HIDDEN);
+		lv_obj_add_flag(keyboard, LV_OBJ_FLAG_HIDDEN);
+		server.needRedraw = true;
+	}
+	lv_obj_set_style_bg_color(settingsButton, show ? COLOUR_ACCENT : lv_color_make(0x35, 0x3d, 0x48), 0);
+}
+
+void UiShell::refresh_settings_info()
+{
+	const auto can = isobus_task::status();
+	net_status_t net;
+	net_get_status(&net);
+
+	std::size_t objects = 0;
+	{
+		std::lock_guard<std::recursive_mutex> lock(server.mutex());
+		auto active = server.active_working_set();
+		if (nullptr != active)
+		{
+			objects = active->get_object_tree().size();
+		}
+	}
+
+	char buffer[600];
+	std::snprintf(buffer,
+	              sizeof(buffer),
+	              "Firmware: %s\nChip: %s\nCAN: %s, saját cím: 0x%02X, buszterhelés: %.0f%%\n"
+	              "Wi-Fi: %s  IP: %s  %s\nWeb / OTA: http://%s\n"
+	              "Szabad RAM: %u kB, PSRAM: %u kB\nAktív pool objektumai: %u, helykitöltő: %u",
+	              board::firmware_version().c_str(),
+	              board::chip_description().c_str(),
+	              can.canRunning ? "rendben" : "HIBA",
+	              static_cast<unsigned>(can.address),
+	              static_cast<double>(can.busloadPercent),
+	              (NET_MODE_OFF == net.mode) ? "ki" : net.ssid,
+	              net.ip,
+	              (net.ota_progress_percent >= 0) ? "(OTA folyamatban)" : "",
+	              net.ip,
+	              static_cast<unsigned>(board::free_internal_ram() / 1024u),
+	              static_cast<unsigned>(board::free_psram() / 1024u),
+	              static_cast<unsigned>(objects),
+	              static_cast<unsigned>(renderer.unsupported_count()));
+	lv_label_set_text(infoLabel, buffer);
+}
+
+void UiShell::refresh_pool_list()
+{
+	lv_obj_clean(poolList);
+	const auto pools = server.storage().list_all();
+	if (pools.empty())
+	{
+		text(poolList, "Nincs mentett pool.", 18, COLOUR_DIM);
+		return;
+	}
+	for (std::size_t i = 0; i < pools.size(); i++)
+	{
+		const auto &pool = pools[i];
+		lv_obj_t *row = plain(poolList);
+		lv_obj_set_width(row, lv_pct(100));
+		lv_obj_set_height(row, LV_SIZE_CONTENT);
+		lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+		lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+
+		char description[160];
+		std::snprintf(description, sizeof(description), "%s  \"%s\"  %u kB", pool.clientName.c_str(), printable_label(pool.label).c_str(), static_cast<unsigned>((pool.sizeBytes + 1023u) / 1024u));
+		text(row, description, 17, COLOUR_TEXT);
+
+		lv_obj_t *remove = lv_button_create(row);
+		lv_obj_set_size(remove, 120, 44);
+		lv_obj_set_style_bg_color(remove, lv_color_make(0x80, 0x30, 0x30), 0);
+		lv_obj_t *label = text(remove, "Törlés", 18, lv_color_white(), true);
+		lv_obj_center(label);
+		// Az elérési út a gomb törlésekor felszabadul
+		auto *path = new std::string(pool.path);
+		lv_obj_add_event_cb(remove, on_delete_pool, LV_EVENT_CLICKED, this);
+		lv_obj_set_user_data(remove, path);
+		lv_obj_add_event_cb(
+		  remove, [](lv_event_t *event) { delete static_cast<std::string *>(lv_obj_get_user_data(static_cast<lv_obj_t *>(lv_event_get_current_target(event)))); }, LV_EVENT_DELETE, nullptr);
+	}
+}
+
+// ---- Ciklikus frissítés -----------------------------------------------------------------------
+
+void UiShell::tick()
+{
+	const std::uint32_t now = lv_tick_get();
+
+	// Ha az ISOBUS task éppen dolgozik, most kihagyjuk (nem blokkoljuk a kijelzőt)
+	std::unique_lock<std::recursive_mutex> lock(server.mutex(), std::try_to_lock);
+	if (!lock.owns_lock())
+	{
+		return;
+	}
+
+	input.tick();
+
+	// Nyomva tartott gomb, de az ujj már nincs a kijelzőn (pl. újrarajzolás közben)
+	if (server.any_key_held())
+	{
+		lv_indev_t *indev = lv_indev_get_next(nullptr);
+		while ((nullptr != indev) && (LV_INDEV_TYPE_POINTER != lv_indev_get_type(indev)))
+		{
+			indev = lv_indev_get_next(indev);
+		}
+		if ((nullptr != indev) && (LV_INDEV_STATE_RELEASED == lv_indev_get_state(indev)))
+		{
+			server.release_all_keys();
+		}
+	}
+
+	if (server.identifyRequested)
+	{
+		server.identifyRequested = false;
+		show_identify();
+	}
+	if ((0 != identifyUntilMs) && (static_cast<std::int32_t>(now - identifyUntilMs) >= 0))
+	{
+		identifyUntilMs = 0;
+		lv_obj_add_flag(identifyOverlay, LV_OBJ_FLAG_HIDDEN);
+	}
+
+	if (server.needSidebarRefresh && ((now - lastSidebarMs) >= SIDEBAR_INTERVAL_MS))
+	{
+		server.needSidebarRefresh = false;
+		lastSidebarMs = now;
+		refresh_sidebar();
+	}
+
+	const bool hasActive = (nullptr != server.active_working_set()) && server.is_ready(server.active_working_set());
+	if (hasActive != hadActiveWorkingSet)
+	{
+		hadActiveWorkingSet = hasActive;
+		if (hasActive)
+		{
+			lv_obj_add_flag(statusPanel, LV_OBJ_FLAG_HIDDEN);
+		}
+		else
+		{
+			lv_obj_remove_flag(statusPanel, LV_OBJ_FLAG_HIDDEN);
+			renderer.clear();
+		}
+		server.needRedraw = true;
+	}
+
+	if (hasActive && !settingsVisible && server.needRedraw && ((now - lastRebuildMs) >= REBUILD_INTERVAL_MS))
+	{
+		server.needRedraw = false;
+		lastRebuildMs = now;
+		renderer.rebuild();
+	}
+
+	lock.unlock();
+
+	if ((now - lastStatusMs) >= STATUS_INTERVAL_MS)
+	{
+		lastStatusMs = now;
+		if (!hasActive)
+		{
+			refresh_status();
+		}
+		if (settingsVisible)
+		{
+			refresh_settings_info();
+		}
+	}
+
+	if (settingsVisible && (server.poolsChangedCounter != lastPoolsCounter))
+	{
+		lastPoolsCounter = server.poolsChangedCounter;
+		refresh_pool_list();
+	}
+
+	if (brightnessDirty && ((now - lastBrightnessChangeMs) >= BRIGHTNESS_SAVE_DELAY_MS))
+	{
+		brightnessDirty = false;
+		app_settings_save();
+	}
+}
+
+// ---- Események ----------------------------------------------------------------------------------
+
+void UiShell::on_timer(lv_timer_t *timer)
+{
+	static_cast<UiShell *>(lv_timer_get_user_data(timer))->tick();
+}
+
+void UiShell::on_settings_button(lv_event_t *event)
+{
+	auto *self = static_cast<UiShell *>(lv_event_get_user_data(event));
+	self->show_settings(!self->settingsVisible);
+}
+
+void UiShell::on_working_set_tile(lv_event_t *event)
+{
+	auto *self = static_cast<UiShell *>(lv_event_get_user_data(event));
+	auto *tile = static_cast<lv_obj_t *>(lv_event_get_current_target(event));
+	const auto index = reinterpret_cast<std::size_t>(lv_obj_get_user_data(tile));
+	if (index >= self->tileWorkingSets.size())
+	{
+		return;
+	}
+	{
+		std::lock_guard<std::recursive_mutex> lock(self->server.mutex());
+		self->server.activate(self->tileWorkingSets[index]);
+	}
+	if (self->settingsVisible)
+	{
+		self->show_settings(false);
+	}
+}
+
+void UiShell::on_brightness(lv_event_t *event)
+{
+	auto *self = static_cast<UiShell *>(lv_event_get_user_data(event));
+	const auto value = static_cast<std::uint8_t>(lv_slider_get_value(self->brightnessSlider));
+	board::set_brightness(value);
+	app_settings().brightnessPercent = value;
+	self->pending.brightnessPercent = value;
+	self->brightnessDirty = true;
+	self->lastBrightnessChangeMs = lv_tick_get();
+}
+
+void UiShell::on_textarea_focus(lv_event_t *event)
+{
+	auto *self = static_cast<UiShell *>(lv_event_get_user_data(event));
+	auto *area = static_cast<lv_obj_t *>(lv_event_get_current_target(event));
+	const lv_event_code_t code = lv_event_get_code(event);
+	if ((LV_EVENT_FOCUSED == code) || (LV_EVENT_CLICKED == code))
+	{
+		lv_keyboard_set_textarea(self->keyboard, area);
+		lv_obj_remove_flag(self->keyboard, LV_OBJ_FLAG_HIDDEN);
+		lv_obj_scroll_to_view_recursive(area, LV_ANIM_ON);
+	}
+}
+
+void UiShell::on_keyboard_done(lv_event_t *event)
+{
+	auto *self = static_cast<UiShell *>(lv_event_get_user_data(event));
+	const lv_event_code_t code = lv_event_get_code(event);
+	if ((LV_EVENT_READY == code) || (LV_EVENT_CANCEL == code))
+	{
+		lv_obj_add_flag(self->keyboard, LV_OBJ_FLAG_HIDDEN);
+		lv_obj_t *area = lv_keyboard_get_textarea(self->keyboard);
+		if (nullptr != area)
+		{
+			lv_obj_remove_state(area, LV_STATE_FOCUSED);
+		}
+	}
+}
+
+void UiShell::on_save_restart(lv_event_t *event)
+{
+	auto *self = static_cast<UiShell *>(lv_event_get_user_data(event));
+	auto &s = self->pending;
+	s.vtVersion = static_cast<std::uint8_t>(3 + lv_dropdown_get_selected(self->versionDropdown));
+	const std::uint32_t language = lv_dropdown_get_selected(self->languageDropdown);
+	if (language < (sizeof(LANGUAGES) / sizeof(LANGUAGES[0])))
+	{
+		s.language = LANGUAGES[language].code;
+		s.country = LANGUAGES[language].country;
+	}
+	s.vtFunctionInstance = static_cast<std::uint8_t>(lv_dropdown_get_selected(self->instanceDropdown));
+	s.wifiMode = static_cast<WifiMode>(lv_dropdown_get_selected(self->wifiDropdown));
+	s.apPassword = lv_textarea_get_text(self->apPasswordArea);
+	s.staSsid = lv_textarea_get_text(self->staSsidArea);
+	s.staPassword = lv_textarea_get_text(self->staPasswordArea);
+	s.dumpReceivedPools = lv_obj_has_state(self->dumpSwitch, LV_STATE_CHECKED);
+
+	if (!s.apPassword.empty() && (s.apPassword.size() < 8))
+	{
+		VT_LOGW(TAG, "A Wi-Fi jelszó legalább 8 karakter legyen, különben nyílt hálózat lesz");
+	}
+
+	app_settings() = s;
+	app_settings_save();
+	VT_LOGI(TAG, "Beállítások mentve, újraindítás");
+	board::restart();
+}
+
+void UiShell::on_restart(lv_event_t *)
+{
+	board::restart();
+}
+
+void UiShell::on_delete_pool(lv_event_t *event)
+{
+	auto *self = static_cast<UiShell *>(lv_event_get_user_data(event));
+	auto *target = static_cast<lv_obj_t *>(lv_event_get_current_target(event));
+	auto *path = static_cast<std::string *>(lv_obj_get_user_data(target));
+	if (nullptr != path)
+	{
+		self->server.storage().remove_path(*path);
+	}
+	self->server.poolsChangedCounter++; // a lista a következő ütemben frissül (nem a saját eseményén belül)
+}
+
+void UiShell::on_delete_all_pools(lv_event_t *event)
+{
+	auto *self = static_cast<UiShell *>(lv_event_get_user_data(event));
+	self->server.storage().remove_everything();
+	self->server.poolsChangedCounter++;
+}

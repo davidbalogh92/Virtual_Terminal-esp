@@ -1,0 +1,11 @@
+build/
+build_*/
+out/
+managed_components/
+dependencies.lock
+sdkconfig
+sdkconfig.old
+tools/lvgl/
+tools/pc_preview/build/
+test/build/
+*.bmp

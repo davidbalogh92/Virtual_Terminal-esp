@@ -1,0 +1,3 @@
+[submodule "components/agisostack/AgIsoStack-plus-plus"]
+	path = components/agisostack/AgIsoStack-plus-plus
+	url = https://github.com/Open-Agriculture/AgIsoStack-plus-plus.git

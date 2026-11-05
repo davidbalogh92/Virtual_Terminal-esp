@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Firmware fordítás egy chip revízióra + egyben flashelhető (_full) bin készítése.
+#   tools/ci_build.sh rev3   (ESP32-P4 rev3.x – az újabb lapok)
+#   tools/ci_build.sh rev1   (ESP32-P4 rev1.x – a régebbi lapok)
+set -euo pipefail
+
+REV="${1:-rev3}"
+BUILD_DIR="build_${REV}"
+DEFAULTS="sdkconfig.defaults"
+if [ "${REV}" = "rev1" ]; then
+  DEFAULTS="sdkconfig.defaults;config/rev1.defaults"
+fi
+
+idf.py -B "${BUILD_DIR}" -D SDKCONFIG="${BUILD_DIR}/sdkconfig" -D SDKCONFIG_DEFAULTS="${DEFAULTS}" build
+
+VERSION=$(cat "${BUILD_DIR}/project_description.json" | python3 -c "import json,sys; print(json.load(sys.stdin)['project_version'])")
+OUT="out"
+mkdir -p "${OUT}"
+
+# App bin: ezt kell OTA-val (weboldalon) feltölteni
+cp "${BUILD_DIR}/Virtual_Terminal_esp.bin" "${OUT}/vt_${VERSION}_${REV}_ota.bin"
+
+# Teljes bin (bootloader + partíciós tábla + app): első feltöltéshez kábelen, 0x0 címre
+(cd "${BUILD_DIR}" && python3 -m esptool --chip esp32p4 merge_bin -o "../${OUT}/vt_${VERSION}_${REV}_full.bin" @flash_args)
+
+ls -la "${OUT}"

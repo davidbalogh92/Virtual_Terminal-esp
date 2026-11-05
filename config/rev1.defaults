@@ -1,0 +1,4 @@
+# ESP32-P4 rev1.x (régebbi szilícium) változat.
+# A CI ezzel fordítja a *_rev1.bin fájlokat. A rev3.x bin NEM indul rev1.x chipen és fordítva.
+CONFIG_ESP32P4_SELECTS_REV_LESS_V3=y
+CONFIG_ESP32P4_REV_MIN_100=y
