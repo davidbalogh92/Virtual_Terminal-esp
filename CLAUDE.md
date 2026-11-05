@@ -42,6 +42,10 @@ A kommunikáció és a kódkommentek magyarul.
 
 ## Ismert hiányok / következő lépések
 
+- **Indulóképernyő (kért, következő verzió):** „HOME MADE VT” felirat, alatta „Powered by Duct Tape & Zip Ties”,
+  saját rajz: kijelző szigszalag csíkokkal a sarkokon, fekete gyorskötöző, általános kék-sárga kenőspray flakon
+  (márkalogó nélkül), kicsiben a verziószám. 2–3 mp, amíg a CAN/Wi-Fi indul; a beállításokban kikapcsolható.
+
 - AUX-N hozzárendelés (az AgIsoStack szerver ezt még nem kezeli – saját megvalósítás kell)
 - Window Mask, Key Group, Animation, Scaled Graphic, villogás, hangjelzés
 - Ellipszis szeletek, nem konvex sokszög kitöltés
