@@ -28,4 +28,11 @@ cp "${BUILD_DIR}/Virtual_Terminal_esp.bin" "${OUT}/vt_${VERSION}_${REV}_ota.bin"
 # Teljes bin (bootloader + partíciós tábla + app): első feltöltéshez kábelen, 0x0 címre
 (cd "${BUILD_DIR}" && python3 -m esptool --chip esp32p4 merge_bin -o "../${OUT}/vt_${VERSION}_${REV}_full.bin" @flash_args)
 
+# Összeomlás-cím visszafejtés: ha a tools/crash_addresses.txt nem üres, a címekhez tartozó
+# függvény/sor kiírása a naplóba (a soros konzol "Backtrace"/regiszter címeiből)
+if [ -s tools/crash_addresses.txt ]; then
+  echo "===== Összeomlás címek (${REV}) ====="
+  riscv32-esp-elf-addr2line -pfiaC -e "${BUILD_DIR}/Virtual_Terminal_esp.elf" $(cat tools/crash_addresses.txt) || true
+fi
+
 ls -la "${OUT}"
