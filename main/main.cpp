@@ -12,6 +12,7 @@
 #include "vt_server.hpp"
 #include "vt_storage.hpp"
 
+#include "esp_heap_caps.h"
 #include "esp_ota_ops.h"
 #include "esp_vfs_fat.h"
 #include "nvs_flash.h"
@@ -102,5 +103,9 @@ extern "C" void app_main()
 		// Az új firmware működik: nem kell visszaállni az előzőre
 		esp_ota_mark_app_valid_cancel_rollback();
 	}
-	VT_LOGI(TAG, "Indulás kész");
+	VT_LOGI(TAG, "Indulás kész. Szabad belső RAM: %u B (legnagyobb blokk %u B), DMA: %u B, PSRAM: %u kB",
+	        static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
+	        static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)),
+	        static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_DMA)),
+	        static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024u));
 }

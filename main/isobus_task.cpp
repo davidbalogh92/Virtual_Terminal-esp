@@ -147,7 +147,7 @@ namespace isobus_task
 		vtServer = new EspVtServer(vtControlFunction, storage, config);
 		vtServer->start();
 
-		xTaskCreatePinnedToCore(isobus_loop, "isobus", 16384, nullptr, 6, nullptr, 1);
+		xTaskCreatePinnedToCore(isobus_loop, "isobus", 12288, nullptr, 6, nullptr, 1);
 		VT_LOGI(TAG, "ISOBUS elindult, kért cím 0x%02X", preferredAddress);
 		return vtServer;
 	}
