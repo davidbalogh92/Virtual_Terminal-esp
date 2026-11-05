@@ -26,6 +26,8 @@ CONFIG_CACHE_L2_CACHE_LINE_128B=y
 
 CONFIG_FREERTOS_HZ=1000
 CONFIG_ESP_MAIN_TASK_STACK_SIZE=16384
+# Verem túlcsordulás azonnali, egyértelmű jelzése (nem csendes memória sérülés)
+CONFIG_FREERTOS_WATCHPOINT_END_OF_STACK=y
 
 # AgIsoStack++ std::thread-eket használ (CAN fogadás, pool feldolgozás).
 # A kis alap pthread verem túlcsordul.

@@ -20,6 +20,10 @@ bool board_bsp_display_start(void)
 		  .mirror_y = 1,
 		},
 	};
+	/* Az alapértelmezett 8 KB LVGL verem kevés (sok szöveg, TTF fontok, beállítások oldal):
+	 * a túlcsordulás a szomszédos memóriát (pl. a VT szerver zárját) írta felül → összeomlás */
+	cfg.lv_adapter_cfg.task_stack_size = 48 * 1024;
+	cfg.lv_adapter_cfg.task_core_id = 0; /* az ISOBUS task az 1-es magon fut */
 	lv_display_t *display = bsp_display_start_with_config(&cfg);
 	if (display == NULL)
 	{
