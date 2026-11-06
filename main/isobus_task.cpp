@@ -148,6 +148,9 @@ namespace isobus_task
 		name.set_manufacturer_code(1407); // Open-Agriculture (AgIsoStack++ alapértelmezés)
 
 		const std::uint8_t preferredAddress = static_cast<std::uint8_t>(VT_PREFERRED_ADDRESS + settings.vtFunctionInstance);
+		// Pool fogadás (ETP): CTS-enként 255 csomag a 16 helyett, így a feltöltés sokkal gyorsabb
+		isobus::CANNetworkManager::CANNetwork.get_configuration().set_number_of_packets_per_dpo_message(255);
+
 		vtControlFunction = isobus::CANNetworkManager::CANNetwork.create_internal_control_function(name, 0, preferredAddress);
 
 		EspVtServer::Config config;
