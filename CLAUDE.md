@@ -17,8 +17,13 @@ A kommunikáció és a kódkommentek magyarul.
 
 ## Megjelenítés
 
-- `VtRenderer::rebuild()` a teljes maszkot és softkey sort újraépíti (max ~12/s). Egyszerű és robusztus;
-  ha lassú lenne, akkor jöhet az inkrementális frissítés.
+- `VtRenderer::rebuild()` részleges frissítés: minden kirajzolt VT objektumhoz aláírást (hash) számol a
+  megjelenést befolyásoló adataiból (`node_signature`), és csak a megváltozottakat hozza létre újra
+  (`RetainedNode` fa). Konténernél (Container, Button, lista) a doboz marad, a gyerekeken folytatódik.
+  **Új objektumtípus vagy új attribútum kirajzolásakor a `node_signature`-be is fel kell venni**, különben
+  a változás csak a 30 mp-es teljes újraépítéskor látszik. Ellenőrzés: `vt_preview <pool> x.bmp --incremental-test`
+  (a részleges és a teljes újraépítés képe pixelre azonos-e). Softkey-ek: egyben frissülnek, ha változtak.
+- Amíg az ujj a kijelzőn van (max 1,5 mp), nincs frissítés (a megnyomott gomb ne törlődjön).
 - Képek: `lv_draw_buf` ARGB8888, megosztott tulajdon (`ImageBuffer`), gyorsítótárban; a kép objektum törlésekor
   szabadul fel.
 - Nem támogatott objektum: lila keret + `?típus`. Új típus támogatásakor a `render()` switch-be kerül.

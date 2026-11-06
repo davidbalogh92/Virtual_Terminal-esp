@@ -23,6 +23,7 @@ namespace
 	constexpr const char *TAG = "vt_render";
 	constexpr int MAX_DEPTH = 24; ///< Védelem az egymásra mutató ObjectPointer-ek ellen
 	constexpr std::size_t IMAGE_CACHE_LIMIT_BYTES = 12u * 1024u * 1024u;
+	constexpr std::uint32_t FULL_REBUILD_INTERVAL_MS = 30000u;
 	constexpr double PI = 3.14159265358979323846;
 
 	using ObjectType = isobus::VirtualTerminalObjectType;
@@ -120,6 +121,8 @@ void VtRenderer::clear()
 	{
 		lv_obj_clean(softKeyArea);
 	}
+	maskRoot = RetainedNode();
+	softKeysValid = false;
 	lastWorkingSet.reset();
 }
 
@@ -135,9 +138,7 @@ void VtRenderer::rebuild()
 	{
 		return;
 	}
-	lv_obj_clean(maskArea);
-	lv_obj_clean(softKeyArea);
-	unsupportedCount = 0;
+	createdCount = 0;
 
 	if (imageCacheBytes > IMAGE_CACHE_LIMIT_BYTES)
 	{
@@ -149,50 +150,610 @@ void VtRenderer::rebuild()
 	auto workingSet = server.active_working_set();
 	if ((nullptr == workingSet) || !server.is_ready(workingSet))
 	{
-		lastWorkingSet.reset();
+		clear();
 		return;
+	}
+
+	const std::uint32_t now = lv_tick_get();
+	const std::uint16_t maskId = server.active_mask_id();
+	auto mask = workingSet->get_object_by_id(maskId);
+	const bool maskValid = (nullptr != mask) && ((ObjectType::DataMask == mask->get_object_type()) || (ObjectType::AlarmMask == mask->get_object_type()));
+
+	// Teljes újraépítés: más gép, más maszk, más háttér, vagy biztonsági okból 30 mp-enként
+	// (pl. színpaletta változás, amit az aláírás nem követ)
+	bool full = (workingSet != lastWorkingSet) || (maskId != lastMaskId) || !maskRoot.valid || ((now - lastFullRebuildMs) >= FULL_REBUILD_INTERVAL_MS);
+	if (maskValid && (mask->get_background_color() != lastMaskBackground))
+	{
+		full = true;
 	}
 	if (workingSet != lastWorkingSet)
 	{
 		softKeyPage = 0;
-		lastWorkingSet = workingSet;
 	}
 
 	Context ctx;
 	ctx.workingSet = workingSet;
 	ctx.scale = 1.0f;
 
-	const std::uint16_t maskId = server.active_mask_id();
-	auto mask = workingSet->get_object_by_id(maskId);
-
-	if ((nullptr != mask) && ((ObjectType::DataMask == mask->get_object_type()) || (ObjectType::AlarmMask == mask->get_object_type())))
+	if (full)
 	{
-		lv_obj_t *background = make_box(maskArea, 0, 0, vt_layout::MASK_SIZE, vt_layout::MASK_SIZE, ctx);
-		lv_obj_set_style_bg_color(background, colour(mask->get_background_color(), ctx), 0);
-		lv_obj_set_style_bg_opa(background, LV_OPA_COVER, 0);
-		render_children(background, *mask, 0, 0, ctx);
-	}
-	else
-	{
-		lv_obj_t *label = lv_label_create(maskArea);
-		lv_label_set_text_fmt(label, "Nincs megjeleníthető maszk (ID %u)", static_cast<unsigned>(maskId));
-		lv_obj_set_style_text_font(label, vt_fonts::ui(20), 0);
-		lv_obj_set_style_text_color(label, lv_color_white(), 0);
-		lv_obj_center(label);
+		lv_obj_clean(maskArea);
+		lv_obj_clean(softKeyArea);
+		maskRoot = RetainedNode();
+		softKeysValid = false;
+		lastWorkingSet = workingSet;
+		lastMaskId = maskId;
+		lastFullRebuildMs = now;
+
+		if (maskValid)
+		{
+			lastMaskBackground = mask->get_background_color();
+			lv_obj_t *background = make_box(maskArea, 0, 0, vt_layout::MASK_SIZE, vt_layout::MASK_SIZE, ctx);
+			lv_obj_set_style_bg_color(background, colour(mask->get_background_color(), ctx), 0);
+			lv_obj_set_style_bg_opa(background, LV_OPA_COVER, 0);
+			maskRoot.inner = background;
+			maskRoot.valid = true;
+		}
+		else
+		{
+			lv_obj_t *label = lv_label_create(maskArea);
+			lv_label_set_text_fmt(label, "Nincs megjeleníthető maszk (ID %u)", static_cast<unsigned>(maskId));
+			lv_obj_set_style_text_font(label, vt_fonts::ui(20), 0);
+			lv_obj_set_style_text_color(label, lv_color_white(), 0);
+			lv_obj_center(label);
+		}
 	}
 
+	unsupportedCount = 0;
+	if (maskValid && (nullptr != maskRoot.inner))
+	{
+		for (auto &kid : maskRoot.kids)
+		{
+			kid.second.used = false;
+		}
+		int run = 0;
+		ctx.node = &maskRoot;
+		ctx.runIndex = &run;
+		render_children(maskRoot.inner, *mask, 0, 0, ctx);
+		ctx.node = nullptr;
+		ctx.runIndex = nullptr;
+		sweep(maskRoot);
+	}
+
+	// Softkey-ek: ritkán változnak, egyben frissülnek, ha bármi változott bennük
 	const std::uint16_t softKeyMaskId = server.active_soft_key_mask_id();
 	if (softKeyMaskId != lastSoftKeyMask)
 	{
 		softKeyPage = 0;
 		lastSoftKeyMask = softKeyMaskId;
 	}
-	render_soft_keys(softKeyMaskId, ctx);
+	std::uint64_t softKeySignature = 0x5350u;
+	{
+		auto softKeyMask = workingSet->get_object_by_id(softKeyMaskId);
+		softKeySignature = softKeySignature * 1099511628211ull + softKeyMaskId;
+		softKeySignature = softKeySignature * 1099511628211ull + static_cast<std::uint64_t>(softKeyPage);
+		if (nullptr != softKeyMask)
+		{
+			softKeySignature = softKeySignature * 1099511628211ull + subtree_signature(softKeyMask, ctx, 0);
+		}
+	}
+	if (!softKeysValid || (softKeySignature != lastSoftKeySignature))
+	{
+		lv_obj_clean(softKeyArea);
+		const std::uint32_t before = unsupportedCount;
+		render_soft_keys(softKeyMaskId, ctx);
+		softKeyPlaceholders = unsupportedCount - before;
+		lastSoftKeySignature = softKeySignature;
+		softKeysValid = true;
+	}
+	else
+	{
+		unsupportedCount += softKeyPlaceholders;
+	}
 
 	if (unsupportedCount > 0)
 	{
 		VT_LOGD(TAG, "%u objektum helykitöltővel", static_cast<unsigned>(unsupportedCount));
 	}
+}
+
+// ---- Részleges frissítés -------------------------------------------------------------
+
+bool VtRenderer::is_container_type(ObjectType type)
+{
+	return (ObjectType::Container == type) || (ObjectType::Button == type) || (ObjectType::InputList == type) || (ObjectType::OutputList == type);
+}
+
+void VtRenderer::set_inner(Context &ctx, lv_obj_t *inner) const
+{
+	if (nullptr != ctx.node)
+	{
+		ctx.node->inner = inner;
+	}
+}
+
+void VtRenderer::place(lv_obj_t *object, Context &ctx) const
+{
+	if (nullptr == ctx.runIndex)
+	{
+		return;
+	}
+	const int index = (*ctx.runIndex)++;
+	if (lv_obj_get_index(object) != index)
+	{
+		lv_obj_move_to_index(object, index);
+	}
+}
+
+void VtRenderer::delete_objects(RetainedNode &node)
+{
+	for (lv_obj_t *object : node.objects)
+	{
+		lv_obj_delete(object);
+	}
+	node.objects.clear();
+	node.kids.clear();
+	node.inner = nullptr;
+	node.valid = false;
+}
+
+void VtRenderer::sweep(RetainedNode &node)
+{
+	for (auto it = node.kids.begin(); it != node.kids.end();)
+	{
+		if (!it->second.used)
+		{
+			delete_objects(it->second);
+			it = node.kids.erase(it);
+		}
+		else
+		{
+			++it;
+		}
+	}
+}
+
+void VtRenderer::render(lv_obj_t *parent, const std::shared_ptr<isobus::VTObject> &object, int x, int y, Context &ctx)
+{
+	if ((nullptr == object) || (ctx.depth > MAX_DEPTH))
+	{
+		return;
+	}
+	if (nullptr == ctx.node)
+	{
+		render_object(parent, object, x, y, ctx);
+		return;
+	}
+
+	const ObjectType type = object->get_object_type();
+	if (ObjectType::ObjectPointer == type)
+	{
+		// Átlátszó: a mutatott objektum a szülő gyerekeként szerepel
+		auto pointer = std::static_pointer_cast<isobus::ObjectPointer>(object);
+		if (isobus::NULL_OBJECT_ID != pointer->get_value())
+		{
+			ctx.depth++;
+			render(parent, ctx.workingSet->get_object_by_id(pointer->get_value()), x, y, ctx);
+			ctx.depth--;
+		}
+		return;
+	}
+
+	// Kulcs: objektum + hely; ugyanaz az objektum ugyanott többször is szerepelhet (mutatók)
+	std::uint64_t key = static_cast<std::uint64_t>(object->get_id()) | (static_cast<std::uint64_t>(static_cast<std::uint16_t>(x)) << 16) | (static_cast<std::uint64_t>(static_cast<std::uint16_t>(y)) << 32);
+	RetainedNode *parentNode = ctx.node;
+	auto found = parentNode->kids.find(key);
+	while ((found != parentNode->kids.end()) && found->second.used)
+	{
+		key += (1ull << 48);
+		found = parentNode->kids.find(key);
+	}
+	RetainedNode &node = parentNode->kids[key];
+	const std::uint64_t signature = node_signature(object, ctx);
+
+	if (node.valid && (node.signature == signature))
+	{
+		// Változatlan: marad, csak a helye (z-sorrend) igazodik
+		node.used = true;
+		for (lv_obj_t *lvObject : node.objects)
+		{
+			place(lvObject, ctx);
+		}
+		unsupportedCount += node.placeholders;
+		if (is_container_type(type) && (nullptr != node.inner))
+		{
+			ctx.depth++;
+			render_kids_retained(node, object, ctx);
+			ctx.depth--;
+		}
+		return;
+	}
+
+	// Új vagy megváltozott: újra létrehozzuk (a gyerekeivel együtt)
+	delete_objects(node);
+	node.signature = signature;
+	node.valid = true;
+	node.used = true;
+	createdCount++;
+
+	const std::uint32_t childrenBefore = lv_obj_get_child_count(parent);
+	const std::uint32_t placeholdersBefore = unsupportedCount;
+	int localRun = 0;
+	RetainedNode *savedNode = ctx.node;
+	int *savedRun = ctx.runIndex;
+	ctx.node = &node;
+	ctx.runIndex = &localRun;
+	render_object(parent, object, x, y, ctx);
+	ctx.node = savedNode;
+	ctx.runIndex = savedRun;
+	node.placeholders = is_container_type(type) ? 0 : static_cast<std::uint16_t>(unsupportedCount - placeholdersBefore);
+
+	const std::uint32_t childrenAfter = lv_obj_get_child_count(parent);
+	for (std::uint32_t i = childrenBefore; i < childrenAfter; i++)
+	{
+		node.objects.push_back(lv_obj_get_child(parent, static_cast<std::int32_t>(i)));
+	}
+	for (lv_obj_t *lvObject : node.objects)
+	{
+		place(lvObject, ctx);
+	}
+}
+
+void VtRenderer::render_kids_retained(RetainedNode &node, const std::shared_ptr<isobus::VTObject> &object, Context &ctx)
+{
+	for (auto &kid : node.kids)
+	{
+		kid.second.used = false;
+	}
+	int run = 0;
+	RetainedNode *savedNode = ctx.node;
+	int *savedRun = ctx.runIndex;
+	ctx.node = &node;
+	ctx.runIndex = &run;
+
+	switch (object->get_object_type())
+	{
+		case ObjectType::Container:
+		case ObjectType::Button:
+			render_children(node.inner, *object, 0, 0, ctx);
+			break;
+
+		case ObjectType::InputList:
+		case ObjectType::OutputList:
+		{
+			auto list = std::static_pointer_cast<isobus::ListVTObject>(object);
+			const std::uint32_t index = variable_value(list->get_variable_reference(), list->get_value(), ctx);
+			if (index < object->get_number_children())
+			{
+				render(node.inner, ctx.workingSet->get_object_by_id(object->get_child_id(static_cast<std::uint16_t>(index))), 0, 0, ctx);
+			}
+		}
+		break;
+
+		default:
+			break;
+	}
+
+	ctx.node = savedNode;
+	ctx.runIndex = savedRun;
+	sweep(node);
+}
+
+namespace
+{
+	/// Egyszerű 64 bites hash összefűzés az aláírásokhoz
+	class Hasher
+	{
+	public:
+		void add(std::uint64_t value)
+		{
+			hash ^= value + 0x9E3779B97F4A7C15ull + (hash << 6) + (hash >> 2);
+			hash *= 1099511628211ull;
+		}
+		void add(const std::string &text)
+		{
+			add(text.size());
+			for (const char c : text)
+			{
+				hash ^= static_cast<std::uint8_t>(c);
+				hash *= 1099511628211ull;
+			}
+		}
+		std::uint64_t value() const
+		{
+			return hash;
+		}
+
+	private:
+		std::uint64_t hash = 1469598103934665603ull;
+	};
+} // namespace
+
+std::uint64_t VtRenderer::font_signature(std::uint16_t fontAttributesId, const Context &ctx) const
+{
+	Hasher h;
+	h.add(fontAttributesId);
+	auto object = ctx.workingSet->get_object_by_id(fontAttributesId);
+	if ((nullptr != object) && (ObjectType::FontAttributes == object->get_object_type()))
+	{
+		auto font = std::static_pointer_cast<isobus::FontAttributes>(object);
+		h.add(font->get_colour());
+		h.add(font->get_font_width_pixels());
+		h.add(font->get_font_height_pixels());
+		h.add(static_cast<std::uint64_t>(font->get_type()));
+		h.add(font->get_style(isobus::FontAttributes::FontStyleBits::Bold));
+		h.add(font->get_style(isobus::FontAttributes::FontStyleBits::ProportionalFontRendering));
+		h.add(font->get_style(isobus::FontAttributes::FontStyleBits::Underlined));
+		h.add(font->get_style(isobus::FontAttributes::FontStyleBits::CrossedOut));
+		h.add(font->get_style(isobus::FontAttributes::FontStyleBits::Inverted));
+	}
+	return h.value();
+}
+
+std::uint64_t VtRenderer::line_signature(std::uint16_t lineAttributesId, const Context &ctx) const
+{
+	Hasher h;
+	h.add(lineAttributesId);
+	auto object = ctx.workingSet->get_object_by_id(lineAttributesId);
+	if ((nullptr != object) && (ObjectType::LineAttributes == object->get_object_type()))
+	{
+		h.add(object->get_background_color());
+		h.add(object->get_width());
+	}
+	return h.value();
+}
+
+std::uint64_t VtRenderer::fill_signature(std::uint16_t fillAttributesId, const Context &ctx) const
+{
+	Hasher h;
+	h.add(fillAttributesId);
+	auto object = ctx.workingSet->get_object_by_id(fillAttributesId);
+	if ((nullptr != object) && (ObjectType::FillAttributes == object->get_object_type()))
+	{
+		auto fill = std::static_pointer_cast<isobus::FillAttributes>(object);
+		h.add(static_cast<std::uint64_t>(fill->get_type()));
+		h.add(fill->get_background_color());
+	}
+	return h.value();
+}
+
+std::string VtRenderer::string_text(const std::shared_ptr<isobus::VTObject> &object, const Context &ctx) const
+{
+	auto text = std::static_pointer_cast<isobus::StringVTObject>(object);
+	return vt_text::vt_string_to_utf8(text->displayed_value(ctx.workingSet->get_object_tree()), font_type(text->get_font_attributes(), ctx));
+}
+
+std::uint64_t VtRenderer::node_signature(const std::shared_ptr<isobus::VTObject> &object, const Context &ctx) const
+{
+	Hasher h;
+	const ObjectType type = object->get_object_type();
+	h.add(static_cast<std::uint64_t>(type));
+	h.add(object->get_width());
+	h.add(object->get_height());
+	h.add(object->get_background_color());
+	h.add(ctx.interactive);
+
+	switch (type)
+	{
+		case ObjectType::Container:
+			h.add(std::static_pointer_cast<isobus::Container>(object)->get_hidden());
+			break;
+
+		case ObjectType::OutputString:
+		case ObjectType::InputString:
+		{
+			auto text = std::static_pointer_cast<isobus::StringVTObject>(object);
+			h.add(string_text(object, ctx));
+			h.add(font_signature(text->get_font_attributes(), ctx));
+			h.add(static_cast<std::uint64_t>(text->get_horizontal_justification()));
+			h.add(static_cast<std::uint64_t>(text->get_vertical_justification()));
+			h.add(text->get_option(isobus::StringVTObject::Options::AutoWrap));
+			h.add(text->get_option(isobus::StringVTObject::Options::Transparent));
+			if (ObjectType::InputString == type)
+			{
+				h.add(std::static_pointer_cast<isobus::InputString>(object)->get_enabled());
+			}
+		}
+		break;
+
+		case ObjectType::OutputNumber:
+		case ObjectType::InputNumber:
+		{
+			auto number = std::static_pointer_cast<isobus::NumberVTObject>(object);
+			const std::uint32_t raw = variable_value(number->get_variable_reference(), number->get_value(), ctx);
+			h.add(number_text(*object, raw, number->get_font_attributes(), ctx));
+			h.add(font_signature(number->get_font_attributes(), ctx));
+			h.add(static_cast<std::uint64_t>(number->get_horizontal_justification()));
+			h.add(static_cast<std::uint64_t>(number->get_vertical_justification()));
+			h.add(number->get_option(isobus::NumberVTObject::Options::Transparent));
+			if (ObjectType::InputNumber == type)
+			{
+				h.add(std::static_pointer_cast<isobus::InputNumber>(object)->get_option2(isobus::InputNumber::Options2::Enabled));
+			}
+		}
+		break;
+
+		case ObjectType::OutputRectangle:
+		{
+			auto rectangle = std::static_pointer_cast<isobus::OutputRectangle>(object);
+			h.add(line_signature(rectangle->get_line_attributes(), ctx));
+			h.add(rectangle->get_line_suppression_bitfield());
+			h.add(fill_signature(rectangle->get_fill_attributes(), ctx));
+		}
+		break;
+
+		case ObjectType::OutputEllipse:
+		{
+			auto ellipse = std::static_pointer_cast<isobus::OutputEllipse>(object);
+			h.add(line_signature(ellipse->get_line_attributes(), ctx));
+			h.add(fill_signature(ellipse->get_fill_attributes(), ctx));
+		}
+		break;
+
+		case ObjectType::OutputLine:
+		{
+			auto line = std::static_pointer_cast<isobus::OutputLine>(object);
+			h.add(line_signature(line->get_line_attributes(), ctx));
+			h.add(static_cast<std::uint64_t>(line->get_line_direction()));
+		}
+		break;
+
+		case ObjectType::OutputPolygon:
+		{
+			auto polygon = std::static_pointer_cast<isobus::OutputPolygon>(object);
+			h.add(line_signature(polygon->get_line_attributes(), ctx));
+			h.add(fill_signature(polygon->get_fill_attributes(), ctx));
+			h.add(static_cast<std::uint64_t>(polygon->get_type()));
+			h.add(polygon->get_number_of_points());
+			for (std::uint8_t i = 0; i < polygon->get_number_of_points(); i++)
+			{
+				const auto point = polygon->get_point(i);
+				h.add((static_cast<std::uint64_t>(static_cast<std::uint16_t>(point.xValue)) << 16) | static_cast<std::uint16_t>(point.yValue));
+			}
+		}
+		break;
+
+		case ObjectType::PictureGraphic:
+		{
+			auto picture = std::static_pointer_cast<isobus::PictureGraphic>(object);
+			h.add(reinterpret_cast<std::uintptr_t>(object.get()));
+			h.add(picture->get_actual_width());
+			h.add(picture->get_actual_height());
+			h.add(picture->get_raw_data().size());
+			h.add(picture->get_option(isobus::PictureGraphic::Options::Transparent));
+			h.add(picture->get_transparency_colour());
+		}
+		break;
+
+		case ObjectType::OutputMeter:
+		{
+			auto meter = std::static_pointer_cast<isobus::OutputMeter>(object);
+			h.add(meter->get_option(isobus::OutputMeter::Options::DeflectionDirection));
+			h.add(meter->get_option(isobus::OutputMeter::Options::DrawBorder));
+			h.add(meter->get_option(isobus::OutputMeter::Options::DrawArc));
+			h.add(meter->get_option(isobus::OutputMeter::Options::DrawTicks));
+			h.add(meter->get_start_angle());
+			h.add(meter->get_end_angle());
+			h.add(meter->get_arc_and_tick_colour());
+			h.add(meter->get_border_colour());
+			h.add(meter->get_needle_colour());
+			h.add(meter->get_number_of_ticks());
+			h.add(meter->get_min_value());
+			h.add(meter->get_max_value());
+			h.add(variable_value(meter->get_variable_reference(), meter->get_value(), ctx));
+		}
+		break;
+
+		case ObjectType::OutputLinearBarGraph:
+		{
+			auto bar = std::static_pointer_cast<isobus::OutputLinearBarGraph>(object);
+			h.add(bar->get_option(isobus::OutputLinearBarGraph::Options::AxisOrientation));
+			h.add(bar->get_option(isobus::OutputLinearBarGraph::Options::Direction));
+			h.add(bar->get_option(isobus::OutputLinearBarGraph::Options::BarGraphType));
+			h.add(bar->get_option(isobus::OutputLinearBarGraph::Options::DrawTargetLine));
+			h.add(bar->get_option(isobus::OutputLinearBarGraph::Options::DrawBorder));
+			h.add(bar->get_colour());
+			h.add(bar->get_target_line_colour());
+			h.add(bar->get_min_value());
+			h.add(bar->get_max_value());
+			h.add(variable_value(bar->get_variable_reference(), bar->get_value(), ctx));
+			h.add(variable_value(bar->get_target_value_reference(), bar->get_target_value(), ctx));
+		}
+		break;
+
+		case ObjectType::OutputArchedBarGraph:
+		{
+			auto bar = std::static_pointer_cast<isobus::OutputArchedBarGraph>(object);
+			h.add(bar->get_option(isobus::OutputArchedBarGraph::Options::Deflection));
+			h.add(bar->get_option(isobus::OutputArchedBarGraph::Options::DrawBorder));
+			h.add(bar->get_option(isobus::OutputArchedBarGraph::Options::DrawTargetLine));
+			h.add(bar->get_start_angle());
+			h.add(bar->get_end_angle());
+			h.add(bar->get_bar_graph_width());
+			h.add(bar->get_colour());
+			h.add(bar->get_target_line_colour());
+			h.add(bar->get_min_value());
+			h.add(bar->get_max_value());
+			h.add(variable_value(bar->get_variable_reference(), bar->get_value(), ctx));
+			h.add(variable_value(bar->get_target_value_reference(), bar->get_target_value(), ctx));
+		}
+		break;
+
+		case ObjectType::Button:
+		{
+			auto button = std::static_pointer_cast<isobus::Button>(object);
+			h.add(button->get_option(isobus::Button::Options::Latchable));
+			h.add(button->get_option(isobus::Button::Options::CurrentButtonStateIfLatchable));
+			h.add(button->get_option(isobus::Button::Options::NoBorder));
+			h.add(button->get_option(isobus::Button::Options::SuppressBorder));
+			h.add(button->get_option(isobus::Button::Options::TransparentBackground));
+			h.add(button->get_option(isobus::Button::Options::Disabled));
+			h.add(button->get_border_colour());
+			h.add(server.is_key_held(object->get_id()));
+		}
+		break;
+
+		case ObjectType::InputList:
+		case ObjectType::OutputList:
+		{
+			auto list = std::static_pointer_cast<isobus::ListVTObject>(object);
+			h.add(variable_value(list->get_variable_reference(), list->get_value(), ctx));
+			h.add(object->get_number_children());
+			if (ObjectType::InputList == type)
+			{
+				h.add(std::static_pointer_cast<isobus::InputList>(object)->get_option(isobus::InputList::Options::Enabled));
+			}
+		}
+		break;
+
+		case ObjectType::InputBoolean:
+		{
+			auto input = std::static_pointer_cast<isobus::InputBoolean>(object);
+			h.add(font_signature(input->get_foreground_colour_object_id(), ctx));
+			h.add(variable_value(input->get_variable_reference(), input->get_value(), ctx));
+			h.add(input->get_enabled());
+		}
+		break;
+
+		case ObjectType::Key:
+			h.add(server.is_key_held(object->get_id()));
+			break;
+
+		case ObjectType::ObjectPointer:
+			h.add(std::static_pointer_cast<isobus::ObjectPointer>(object)->get_value());
+			break;
+
+		default:
+			break;
+	}
+	return h.value();
+}
+
+std::uint64_t VtRenderer::subtree_signature(const std::shared_ptr<isobus::VTObject> &object, const Context &ctx, int depth) const
+{
+	if ((nullptr == object) || (depth > MAX_DEPTH))
+	{
+		return 0;
+	}
+	Hasher h;
+	h.add(object->get_id());
+	h.add(node_signature(object, ctx));
+	if (ObjectType::ObjectPointer == object->get_object_type())
+	{
+		const std::uint16_t target = std::static_pointer_cast<isobus::ObjectPointer>(object)->get_value();
+		if (isobus::NULL_OBJECT_ID != target)
+		{
+			h.add(subtree_signature(ctx.workingSet->get_object_by_id(target), ctx, depth + 1));
+		}
+		return h.value();
+	}
+	for (std::uint16_t i = 0; i < object->get_number_children(); i++)
+	{
+		h.add(object->get_child_id(i));
+		h.add((static_cast<std::uint64_t>(static_cast<std::uint16_t>(object->get_child_x(i))) << 16) | static_cast<std::uint16_t>(object->get_child_y(i)));
+		h.add(subtree_signature(ctx.workingSet->get_object_by_id(object->get_child_id(i)), ctx, depth + 1));
+	}
+	return h.value();
 }
 
 void VtRenderer::render_children(lv_obj_t *parent, const isobus::VTObject &object, int offsetX, int offsetY, Context &ctx)
@@ -207,7 +768,7 @@ void VtRenderer::render_children(lv_obj_t *parent, const isobus::VTObject &objec
 	}
 }
 
-void VtRenderer::render(lv_obj_t *parent, const std::shared_ptr<isobus::VTObject> &object, int x, int y, Context &ctx)
+void VtRenderer::render_object(lv_obj_t *parent, const std::shared_ptr<isobus::VTObject> &object, int x, int y, Context &ctx)
 {
 	if ((nullptr == object) || (ctx.depth > MAX_DEPTH))
 	{
@@ -223,6 +784,7 @@ void VtRenderer::render(lv_obj_t *parent, const std::shared_ptr<isobus::VTObject
 			if (!container->get_hidden())
 			{
 				lv_obj_t *box = make_box(parent, x, y, object->get_width(), object->get_height(), ctx);
+				set_inner(ctx, box);
 				render_children(box, *object, 0, 0, ctx);
 			}
 		}
@@ -1113,6 +1675,7 @@ void VtRenderer::render_button(lv_obj_t *parent, const std::shared_ptr<isobus::V
 	}
 
 	lv_obj_t *content = make_box(box, border, border, object->get_width() - 2 * border, object->get_height() - 2 * border, ctx);
+	set_inner(ctx, content);
 	render_children(content, *object, 0, 0, ctx);
 
 	if (pressed)
@@ -1139,6 +1702,7 @@ void VtRenderer::render_list(lv_obj_t *parent, const std::shared_ptr<isobus::VTO
 {
 	auto list = std::static_pointer_cast<isobus::ListVTObject>(object);
 	lv_obj_t *box = make_box(parent, x, y, object->get_width(), object->get_height(), ctx);
+	set_inner(ctx, box);
 
 	const std::uint32_t index = variable_value(list->get_variable_reference(), list->get_value(), ctx);
 	if (index < object->get_number_children())

@@ -628,18 +628,21 @@ void UiShell::tick()
 		rebuildCount++;
 		rebuildTotalMs += lastRebuildDurationMs;
 		rebuildMaxMs = std::max(rebuildMaxMs, lastRebuildDurationMs);
+		rebuildCreated += renderer.last_created_count();
 	}
 	if ((now - lastRebuildLogMs) >= 10000u)
 	{
 		if (0u != rebuildCount)
 		{
-			VT_LOGI(TAG, "Újraépítés: %u db / 10 mp, átlag %u ms, max %u ms", static_cast<unsigned>(rebuildCount),
-			        static_cast<unsigned>(rebuildTotalMs / rebuildCount), static_cast<unsigned>(rebuildMaxMs));
+			VT_LOGI(TAG, "Frissítés: %u db / 10 mp, átlag %u ms, max %u ms, átlag %u újrarajzolt objektum", static_cast<unsigned>(rebuildCount),
+			        static_cast<unsigned>(rebuildTotalMs / rebuildCount), static_cast<unsigned>(rebuildMaxMs),
+			        static_cast<unsigned>(rebuildCreated / rebuildCount));
 		}
 		lastRebuildLogMs = now;
 		rebuildCount = 0;
 		rebuildTotalMs = 0;
 		rebuildMaxMs = 0;
+		rebuildCreated = 0;
 	}
 
 	std::uint64_t dumpName = 0;

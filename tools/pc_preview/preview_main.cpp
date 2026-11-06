@@ -2,6 +2,8 @@
 //   vt_preview <pool.iop> <kimenet.bmp> [maszk_id] [--shell | --settings]
 //   --shell:    a teljes terminál felület (oldalsáv, gépek, fényerő)
 //   --settings: a beállítások oldal
+//   --incremental-test: a részleges frissítés ellenőrzése (értékek módosítása után a részleges
+//                       és a teljes újraépítés képe pixelre azonos-e)
 #include "lvgl.h"
 
 #include "ui_shell.hpp"
@@ -71,10 +73,117 @@ namespace
 		std::fclose(file);
 		return true;
 	}
+	std::uint32_t now_ms()
+	{
+		return static_cast<std::uint32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
+	}
+
+	/// Értékek módosítása a poolban (mintha a gép küldte volna)
+	void mutate(const std::shared_ptr<isobus::VirtualTerminalServerManagedWorkingSet> &workingSet, int round)
+	{
+		int counter = 0;
+		for (const auto &entry : workingSet->get_object_tree())
+		{
+			const auto &object = entry.second;
+			counter++;
+			switch (object->get_object_type())
+			{
+				case isobus::VirtualTerminalObjectType::NumberVariable:
+				{
+					auto v = std::static_pointer_cast<isobus::NumberVariable>(object);
+					v->set_value(v->get_value() + 7u * static_cast<std::uint32_t>(round));
+				}
+				break;
+				case isobus::VirtualTerminalObjectType::OutputNumber:
+				case isobus::VirtualTerminalObjectType::InputNumber:
+				{
+					auto n = std::static_pointer_cast<isobus::NumberVTObject>(object);
+					if (0 == (counter % 2))
+					{
+						n->set_value(n->get_value() + 3u * static_cast<std::uint32_t>(round));
+					}
+				}
+				break;
+				case isobus::VirtualTerminalObjectType::OutputLinearBarGraph:
+				{
+					auto b = std::static_pointer_cast<isobus::OutputLinearBarGraph>(object);
+					b->set_value(static_cast<std::uint16_t>((b->get_min_value() + b->get_max_value()) / (1 + round)));
+				}
+				break;
+				case isobus::VirtualTerminalObjectType::Container:
+				{
+					if (0 == (counter % 3))
+					{
+						auto c = std::static_pointer_cast<isobus::Container>(object);
+						c->set_hidden(!c->get_hidden());
+					}
+				}
+				break;
+				case isobus::VirtualTerminalObjectType::OutputString:
+				{
+					if (0 == (counter % 4))
+					{
+						auto t = std::static_pointer_cast<isobus::StringVTObject>(object);
+						t->set_value("TEST" + std::to_string(round));
+					}
+				}
+				break;
+				default:
+					break;
+			}
+		}
+	}
+
+	bool run_incremental_test(VtRenderer &renderer, const std::shared_ptr<isobus::VirtualTerminalServerManagedWorkingSet> &workingSet, lv_display_t *display)
+	{
+		bool ok = true;
+		lv_refr_now(display);
+		std::uint32_t start = now_ms();
+		renderer.rebuild();
+		std::printf("Változatlan újraépítés: %u új objektum, %u ms\n", static_cast<unsigned>(renderer.last_created_count()), static_cast<unsigned>(now_ms() - start));
+		if (0 != renderer.last_created_count())
+		{
+			ok = false;
+		}
+		for (int round = 1; round <= 3; round++)
+		{
+			mutate(workingSet, round);
+			start = now_ms();
+			renderer.rebuild();
+			const unsigned partialMs = now_ms() - start;
+			const unsigned created = renderer.last_created_count();
+			lv_refr_now(display);
+			const std::vector<std::uint8_t> partial = frameBuffer;
+
+			renderer.clear();
+			start = now_ms();
+			renderer.rebuild();
+			const unsigned fullMs = now_ms() - start;
+			const unsigned fullCreated = renderer.last_created_count();
+			lv_refr_now(display);
+			std::size_t different = 0;
+			for (std::size_t i = 0; i < frameBuffer.size(); i += 4)
+			{
+				if ((frameBuffer[i] != partial[i]) || (frameBuffer[i + 1] != partial[i + 1]) || (frameBuffer[i + 2] != partial[i + 2]))
+				{
+					different++;
+				}
+			}
+			std::printf("%d. kör: részleges %u új objektum (%u ms), teljes %u (%u ms), eltérő pixelek: %u\n", round, created, partialMs, fullCreated, fullMs, static_cast<unsigned>(different));
+			if (0 != different)
+			{
+				ok = false;
+				write_bmp("/tmp/incremental_partial_vs_full.bmp");
+			}
+		}
+		std::printf(ok ? "RÉSZLEGES FRISSÍTÉS: OK\n" : "RÉSZLEGES FRISSÍTÉS: HIBA\n");
+		return ok;
+	}
 } // namespace
 
 int main(int argc, char **argv)
 {
+	bool incrementalTest = false;
 	if (argc < 3)
 	{
 		std::printf("Használat: %s <pool.iop> <kimenet.bmp> [maszk_id] [--shell|--settings]\n", argv[0]);
@@ -86,6 +195,11 @@ int main(int argc, char **argv)
 	for (int i = 3; i < argc; i++)
 	{
 		const std::string argument = argv[i];
+		if (argument == "--incremental-test")
+		{
+			incrementalTest = true;
+			continue;
+		}
 		if ("--shell" == argument)
 		{
 			shellMode = true;
@@ -190,6 +304,11 @@ int main(int argc, char **argv)
 	VtRenderer renderer(server);
 	renderer.set_areas(mask, softKeys);
 	renderer.rebuild();
+
+	if (incrementalTest)
+	{
+		return run_incremental_test(renderer, workingSet, display) ? 0 : 3;
+	}
 
 	lv_obj_t *icon = lv_obj_create(sidebar);
 	lv_obj_remove_style_all(icon);

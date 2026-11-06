@@ -1,8 +1,11 @@
 // VT objektumfa → LVGL objektumok.
 //
-// Egyszerű, robusztus módszer: ha a gép bármit változtat (érték, maszk, attribútum),
-// a teljes data mask és softkey terület újraépül (max. ~10x/s). 600x600-as maszkon
-// néhány tucat objektummal ez az ESP32-P4-en bőven belefér.
+// Részleges (inkrementális) frissítés: az újraépítés bejárja az aktív maszk objektumfáját, és
+// minden kirajzolt VT objektumhoz egy aláírást (hash) számol a megjelenést befolyásoló
+// adataiból (érték, szöveg, színek, attribútumok). Ahol az aláírás nem változott, a meglévő
+// LVGL objektum marad (nem kell újra létrehozni és újrarajzolni), csak a megváltozottak
+// épülnek újra. Konténereknél (Container, Button, lista) a doboz megmarad, és a gyerekeken
+// folytatódik az összevetés. Maszkváltáskor és biztonsági okból időnként teljes újraépítés van.
 //
 // Minden függvény az LVGL taskból hívandó, a szerver mutex-ét tartva.
 #pragma once
@@ -15,7 +18,9 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <string>
 #include <tuple>
+#include <vector>
 
 class VtRenderer
 {
@@ -51,12 +56,26 @@ public:
 	void next_soft_key_page();
 
 private:
+	/// Egy kirajzolt VT objektum megtartott LVGL objektumai (részleges frissítéshez)
+	struct RetainedNode
+	{
+		std::uint64_t signature = 0;
+		std::vector<lv_obj_t *> objects; ///< A szülőben létrehozott felső szintű LVGL objektumok
+		lv_obj_t *inner = nullptr; ///< Konténernél: ide kerülnek a gyerekek
+		std::map<std::uint64_t, RetainedNode> kids;
+		std::uint16_t placeholders = 0;
+		bool valid = false;
+		bool used = false;
+	};
+
 	struct Context
 	{
 		WorkingSetPtr workingSet;
 		float scale = 1.0f;
 		int depth = 0;
 		bool interactive = true; ///< Az ikon rajzolásnál nincs érintés
+		RetainedNode *node = nullptr; ///< nullptr: nincs megtartás (ikon, előnézet)
+		int *runIndex = nullptr; ///< A következő gyerek helye (z-sorrend) a node->inner-ben
 	};
 
 	/// Képpuffer, amit a kép objektumok és a gyorsítótár közösen birtokolnak
@@ -83,6 +102,19 @@ private:
 	void make_interactive(lv_obj_t *object, Role role, std::uint16_t objectId, isobus::VirtualTerminalObjectType type);
 
 	void render(lv_obj_t *parent, const std::shared_ptr<isobus::VTObject> &object, int x, int y, Context &ctx);
+	void render_object(lv_obj_t *parent, const std::shared_ptr<isobus::VTObject> &object, int x, int y, Context &ctx);
+	void render_kids_retained(RetainedNode &node, const std::shared_ptr<isobus::VTObject> &object, Context &ctx);
+	void set_inner(Context &ctx, lv_obj_t *inner) const;
+	void place(lv_obj_t *object, Context &ctx) const;
+	static void sweep(RetainedNode &node);
+	static void delete_objects(RetainedNode &node);
+	static bool is_container_type(isobus::VirtualTerminalObjectType type);
+	std::uint64_t node_signature(const std::shared_ptr<isobus::VTObject> &object, const Context &ctx) const;
+	std::uint64_t subtree_signature(const std::shared_ptr<isobus::VTObject> &object, const Context &ctx, int depth) const;
+	std::uint64_t font_signature(std::uint16_t fontAttributesId, const Context &ctx) const;
+	std::uint64_t line_signature(std::uint16_t lineAttributesId, const Context &ctx) const;
+	std::uint64_t fill_signature(std::uint16_t fillAttributesId, const Context &ctx) const;
+	std::string string_text(const std::shared_ptr<isobus::VTObject> &object, const Context &ctx) const;
 	void render_children(lv_obj_t *parent, const isobus::VTObject &object, int offsetX, int offsetY, Context &ctx);
 	void render_text(lv_obj_t *box, const std::string &utf8, std::uint16_t fontAttributesId, std::uint8_t hJust, std::uint8_t vJust, bool wrap, bool transparent, std::uint8_t backgroundColour, const Context &ctx);
 	std::string number_text(const isobus::VTObject &object, std::uint32_t rawValue, std::uint16_t fontAttributesId, const Context &ctx) const;
@@ -120,4 +152,21 @@ private:
 	std::uint16_t lastSoftKeyMask = isobus::NULL_OBJECT_ID;
 	WorkingSetPtr lastWorkingSet;
 	int softKeyPage = 0;
+
+	// Részleges frissítés állapota
+	RetainedNode maskRoot;
+	std::uint16_t lastMaskId = isobus::NULL_OBJECT_ID;
+	std::uint8_t lastMaskBackground = 0;
+	std::uint64_t lastSoftKeySignature = 0;
+	bool softKeysValid = false;
+	std::uint32_t softKeyPlaceholders = 0;
+	std::uint32_t lastFullRebuildMs = 0;
+	std::uint32_t createdCount = 0; ///< Az utolsó frissítésben létrehozott VT objektumok (napló)
+
+public:
+	/// Az utolsó frissítésben újonnan kirajzolt VT objektumok száma (napló)
+	std::uint32_t last_created_count() const
+	{
+		return createdCount;
+	}
 };

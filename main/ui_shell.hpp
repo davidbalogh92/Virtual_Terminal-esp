@@ -94,6 +94,7 @@ private:
 	std::uint32_t rebuildCount = 0;
 	std::uint32_t rebuildTotalMs = 0;
 	std::uint32_t rebuildMaxMs = 0;
+	std::uint32_t rebuildCreated = 0;
 	std::uint32_t lastSidebarMs = 0;
 	std::uint32_t lastStatusMs = 0;
 	std::uint32_t lastBrightnessChangeMs = 0;
