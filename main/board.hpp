@@ -23,6 +23,9 @@ namespace board
 	std::uint32_t free_internal_ram();
 	std::uint32_t free_psram();
 
+	/// Diagnosztikai memória összefoglaló (mutexek, belső RAM foglalások) – PC-n üres
+	std::string memory_diag();
+
 	/// Pl. "ESP32-P4 rev3.1"
 	std::string chip_description();
 

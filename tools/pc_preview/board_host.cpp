@@ -27,6 +27,11 @@ namespace board
 	{
 		return 30u * 1024u * 1024u;
 	}
+
+	std::string memory_diag()
+	{
+		return {};
+	}
 	std::string chip_description()
 	{
 		return "PC előnézet";

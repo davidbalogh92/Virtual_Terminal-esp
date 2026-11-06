@@ -5,6 +5,7 @@ idf_component_register(
     board_esp.cpp
     board_bsp.c
     font_data_esp.cpp
+    heap_diag_esp.c
     isobus_task.cpp
     net_esp.c
     ui_input.cpp
@@ -49,3 +50,6 @@ target_compile_options(${COMPONENT_LIB} PRIVATE
   -Wno-error=switch
   -Wno-error=parentheses
   -Wno-error=sign-compare)
+
+# FreeRTOS mutexek létrehozásának átirányítása a PSRAM-ba (heap_diag_esp.c)
+target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=xQueueCreateMutex" "-Wl,--wrap=vQueueDelete")

@@ -60,10 +60,11 @@ void EspVtServer::tick()
 		{
 			if (ws->is_object_pool_transfer_in_progress())
 			{
-				VT_LOGI(TAG, "Feltöltés: %.0f%%, szabad belső RAM: %u B, PSRAM: %u kB",
+				VT_LOGI(TAG, "Feltöltés: %.0f%%, szabad belső RAM: %u B, PSRAM: %u kB; %s",
 				        static_cast<double>(ws->iop_load_percentage()),
 				        static_cast<unsigned>(board::free_internal_ram()),
-				        static_cast<unsigned>(board::free_psram() / 1024u));
+				        static_cast<unsigned>(board::free_psram() / 1024u),
+				        board::memory_diag().c_str());
 			}
 		}
 	}
@@ -799,9 +800,10 @@ void EspVtServer::object_pool_parse_finished(std::shared_ptr<ManagedWorkingSet> 
 	if (success)
 	{
 		rejectedWorkingSets.erase(workingSet);
-		VT_LOGI(TAG, "Object pool elfogadva (%u objektum), szabad belső RAM: %u B",
+		VT_LOGI(TAG, "Object pool elfogadva (%u objektum), szabad belső RAM: %u B; %s",
 		        static_cast<unsigned>(workingSet->get_object_tree().size()),
-		        static_cast<unsigned>(board::free_internal_ram()));
+		        static_cast<unsigned>(board::free_internal_ram()),
+		        board::memory_diag().c_str());
 	}
 	else
 	{

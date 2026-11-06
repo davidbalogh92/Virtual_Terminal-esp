@@ -13,6 +13,7 @@
 #include "vt_storage.hpp"
 
 #include "esp_heap_caps.h"
+#include "heap_diag_esp.h"
 #include "esp_ota_ops.h"
 #include "esp_vfs_fat.h"
 #include "nvs_flash.h"
@@ -103,6 +104,9 @@ extern "C" void app_main()
 		// Az új firmware működik: nem kell visszaállni az előzőre
 		esp_ota_mark_app_valid_cancel_rollback();
 	}
+	// Innentől a taskokban létrejövő mutexek (std::mutex, newlib zárak) a PSRAM-ba kerülnek
+	heap_diag_enable_psram_mutexes();
+	VT_LOGI(TAG, "Memória: %s", board::memory_diag().c_str());
 	VT_LOGI(TAG, "Indulás kész. Szabad belső RAM: %u B (legnagyobb blokk %u B), DMA: %u B, PSRAM: %u kB",
 	        static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
 	        static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)),

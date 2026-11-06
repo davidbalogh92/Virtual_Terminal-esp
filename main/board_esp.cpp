@@ -4,6 +4,7 @@
 #include "esp_app_desc.h"
 #include "esp_chip_info.h"
 #include "esp_heap_caps.h"
+#include "heap_diag_esp.h"
 #include "esp_system.h"
 
 #include <cstdio>
@@ -45,6 +46,16 @@ namespace board
 	std::uint32_t free_psram()
 	{
 		return static_cast<std::uint32_t>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+	}
+
+	std::string memory_diag()
+	{
+		char buffer[256];
+		heap_diag_format(buffer, sizeof(buffer));
+		char largest[48];
+		snprintf(largest, sizeof(largest), "; legnagyobb belső blokk: %u B",
+		         static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)));
+		return std::string(buffer) + largest;
 	}
 
 	std::string chip_description()
