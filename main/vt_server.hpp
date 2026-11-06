@@ -113,6 +113,9 @@ public:
 
 	char decimal_symbol() const;
 
+	/// A feltöltött pool hibakereső mentése: a UI task veszi át (mutex alatt), és mutex nélkül írja ki
+	bool take_pending_dump(std::uint64_t &clientName, std::vector<std::vector<std::uint8_t>> &parts);
+
 	VtStorage &storage()
 	{
 		return versionStorage;
@@ -183,4 +186,7 @@ private:
 	std::vector<HeldKey> heldKeys;
 	std::set<WorkingSetPtr> rejectedWorkingSets;
 	std::uint16_t openInputObject = isobus::NULL_OBJECT_ID;
+	mutable std::vector<std::vector<std::uint8_t>> pendingDumpParts;
+	mutable std::uint64_t pendingDumpName = 0;
+	mutable bool pendingDump = false;
 };

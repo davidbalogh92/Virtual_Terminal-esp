@@ -597,7 +597,16 @@ void UiShell::tick()
 		renderer.rebuild();
 	}
 
+	std::uint64_t dumpName = 0;
+	std::vector<std::vector<std::uint8_t>> dumpParts;
+	const bool haveDump = server.take_pending_dump(dumpName, dumpParts);
+
 	lock.unlock();
+
+	if (haveDump)
+	{
+		server.storage().write_dump(dumpName, dumpParts);
+	}
 
 	if ((now - lastStatusMs) >= STATUS_INTERVAL_MS)
 	{

@@ -10,7 +10,9 @@
 #include "isobus/isobus/can_network_manager.hpp"
 #include "isobus/isobus/can_stack_logger.hpp"
 
+#include "esp_heap_caps.h"
 #include "esp_mac.h"
+#include "esp_pthread.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
@@ -62,6 +64,16 @@ namespace
 
 	void isobus_loop(void *)
 	{
+		// Az ebből a taskból indított szálak (pl. az object pool feldolgozó szál) vereme a PSRAM-ba
+		// kerüljön, bőven méretezve. A belső RAM kevés (~50 KB szabad), az alap 10 KB-os pthread
+		// verem pedig a pool feldolgozásnál túlcsordult (összeomlás a feltöltés végén).
+		esp_pthread_cfg_t threadConfig = esp_pthread_get_default_config();
+		threadConfig.stack_size = 32 * 1024;
+		threadConfig.stack_alloc_caps = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;
+		threadConfig.thread_name = "vt_parse";
+		threadConfig.prio = 4;
+		esp_pthread_set_cfg(&threadConfig);
+
 		while (true)
 		{
 			{

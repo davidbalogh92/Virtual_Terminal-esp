@@ -8,7 +8,6 @@
 #include "isobus/utility/system_timing.hpp"
 
 #include <algorithm>
-#include <thread>
 
 namespace
 {
@@ -754,17 +753,28 @@ void EspVtServer::transferred_object_pool_parse_start(std::shared_ptr<ManagedWor
 		return;
 	}
 
-	// Másolat készül, és háttérszálon íródik ki, hogy a CAN feldolgozás ne álljon meg a flash írás alatt
-	std::vector<std::vector<std::uint8_t>> parts;
+	// Másolat készül (PSRAM), és a UI task írja ki a mutex-en kívül (take_pending_dump),
+	// így se új szál (belső RAM verem), se a CAN feldolgozás megállítása nem kell
+	pendingDumpParts.clear();
 	for (std::size_t i = 0; i < workingSet->get_number_iop_files(); i++)
 	{
-		parts.push_back(workingSet->get_iop_raw_data(i));
+		pendingDumpParts.push_back(workingSet->get_iop_raw_data(i));
 	}
-	const std::uint64_t name = workingSet->get_control_function()->get_NAME().get_full_name();
-	VtStorage *storagePointer = &versionStorage;
-	std::thread([storagePointer, name, parts]() {
-		storagePointer->write_dump(name, parts);
-	}).detach();
+	pendingDumpName = workingSet->get_control_function()->get_NAME().get_full_name();
+	pendingDump = true;
+}
+
+bool EspVtServer::take_pending_dump(std::uint64_t &clientName, std::vector<std::vector<std::uint8_t>> &parts)
+{
+	if (!pendingDump)
+	{
+		return false;
+	}
+	clientName = pendingDumpName;
+	parts.swap(pendingDumpParts);
+	pendingDumpParts.clear();
+	pendingDump = false;
+	return true;
 }
 
 void EspVtServer::object_pool_parse_finished(std::shared_ptr<ManagedWorkingSet> workingSet, bool success)
@@ -772,7 +782,9 @@ void EspVtServer::object_pool_parse_finished(std::shared_ptr<ManagedWorkingSet> 
 	if (success)
 	{
 		rejectedWorkingSets.erase(workingSet);
-		VT_LOGI(TAG, "Object pool elfogadva (%u objektum)", static_cast<unsigned>(workingSet->get_object_tree().size()));
+		VT_LOGI(TAG, "Object pool elfogadva (%u objektum), szabad belső RAM: %u B",
+		        static_cast<unsigned>(workingSet->get_object_tree().size()),
+		        static_cast<unsigned>(board::free_internal_ram()));
 	}
 	else
 	{
