@@ -15,6 +15,7 @@
 #include "esp_heap_caps.h"
 #include "heap_diag_esp.h"
 #include "esp_ota_ops.h"
+#include "lvgl.h"
 #include "esp_vfs_fat.h"
 #include "nvs_flash.h"
 
@@ -87,6 +88,29 @@ extern "C" void app_main()
 	const bool displayOk = board::display_start();
 	board::set_brightness(settings.brightnessPercent);
 
+	// A Wi-Fi társprocesszor (SDIO) indítása az ISOBUS előtt: az SDIO meghajtó belső DMA memóriát
+	// kér, és ha közben már egy mentett pool feldolgozása fut (az ECU rögtön kéri), elfogyhat,
+	// amitől az esp_hosted összeomlik és a VT körbe újraindul.
+	lv_obj_t *bootLabel = nullptr;
+	if (displayOk && board::lvgl_lock(-1))
+	{
+		lv_obj_set_style_bg_color(lv_screen_active(), lv_color_hex(0x202830), 0);
+		bootLabel = lv_label_create(lv_screen_active());
+		lv_label_set_text(bootLabel, "HOME MADE VT\nindul...");
+		lv_obj_set_style_text_align(bootLabel, LV_TEXT_ALIGN_CENTER, 0);
+		lv_obj_set_style_text_color(bootLabel, lv_color_white(), 0);
+		lv_obj_set_style_text_font(bootLabel, &lv_font_montserrat_28, 0);
+		lv_obj_center(bootLabel);
+		board::lvgl_unlock();
+	}
+	start_network(settings);
+	net_wait_init_done(10000);
+	if ((nullptr != bootLabel) && board::lvgl_lock(-1))
+	{
+		lv_obj_delete(bootLabel);
+		board::lvgl_unlock();
+	}
+
 	EspVtServer *server = isobus_task::start(storage, settings);
 
 	static VtRenderer renderer(*server);
@@ -96,8 +120,6 @@ extern "C" void app_main()
 		shell.create();
 		board::lvgl_unlock();
 	}
-
-	start_network(settings);
 
 	if (displayOk)
 	{

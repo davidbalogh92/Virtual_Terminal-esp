@@ -39,6 +39,12 @@ typedef struct
 /* Indítás (a háttérben fut, nem blokkol) */
 void net_start(const net_config_t *config);
 
+/* Megvárja, amíg a Wi-Fi társprocesszor (SDIO) inicializálása lezajlik, legfeljebb timeout_ms-ig.
+ * Az SDIO meghajtó induláskor belső DMA memóriát kér; ha közben egy nagy pool feldolgozása fut,
+ * az elfogyaszthatja, és az esp_hosted összeomlik. Ezért az ISOBUS csak ez után indul.
+ * true, ha lezajlott (vagy a Wi-Fi ki van kapcsolva). */
+bool net_wait_init_done(uint32_t timeout_ms);
+
 void net_get_status(net_status_t *status);
 
 #ifdef __cplusplus

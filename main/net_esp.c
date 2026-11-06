@@ -284,6 +284,8 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
 	}
 }
 
+static volatile bool s_init_done = false;
+
 static void net_task(void *arg)
 {
 	(void)arg;
@@ -299,6 +301,7 @@ static void net_task(void *arg)
 	if (err != ESP_OK)
 	{
 		ESP_LOGE(TAG, "Hálózati alap init hiba: %s", esp_err_to_name(err));
+		s_init_done = true;
 		vTaskDelete(NULL);
 		return;
 	}
@@ -314,6 +317,7 @@ static void net_task(void *arg)
 
 	wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
 	err = esp_wifi_init(&init);
+	s_init_done = true;
 	if (err != ESP_OK)
 	{
 		ESP_LOGE(TAG, "Wi-Fi init hiba (ESP32-C6 társprocesszor?): %s", esp_err_to_name(err));
@@ -371,15 +375,32 @@ void net_start(const net_config_t *config)
 	strcpy(s_status.ip, "-");
 	if (config->mode == NET_MODE_OFF)
 	{
+		s_init_done = true;
 		return;
 	}
 	if ((config->mode == NET_MODE_STA) && (config->sta_ssid[0] == '\0'))
 	{
 		ESP_LOGW(TAG, "Nincs megadva hálózat név, a Wi-Fi nem indul");
+		s_init_done = true;
 		return;
 	}
 	/* Külön taskban, hogy a C6 indulása ne késleltesse a kijelzőt és az ISOBUS-t */
 	xTaskCreate(net_task, "net_start", 6144, NULL, 3, NULL);
+}
+
+bool net_wait_init_done(uint32_t timeout_ms)
+{
+	uint32_t waited = 0;
+	while (!s_init_done && (waited < timeout_ms))
+	{
+		vTaskDelay(pdMS_TO_TICKS(20));
+		waited += 20;
+	}
+	if (!s_init_done)
+	{
+		ESP_LOGW(TAG, "A Wi-Fi társprocesszor nem indult el %u ms alatt", (unsigned)timeout_ms);
+	}
+	return s_init_done;
 }
 
 void net_get_status(net_status_t *status)
