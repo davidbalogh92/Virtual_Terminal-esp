@@ -129,8 +129,20 @@ namespace isobus_task
 		isobus::CANHardwareInterface::set_number_of_can_channels(1, 1000);
 		isobus::CANHardwareInterface::assign_can_channel_frame_handler(0, canDriver);
 
+		// A CAN fogadó szál (AgIsoStack) magas prioritással, az 1-es magon fusson: ha a kijelző
+		// rajzolása elveszi előle a processzort, a TWAI sor megtelik és keretek vesznek el
+		// (ETP "bad sequence number" megszakítás a pool feltöltés közben).
+		esp_pthread_cfg_t receiveConfig = esp_pthread_get_default_config();
+		receiveConfig.stack_size = 6144;
+		receiveConfig.prio = 18;
+		receiveConfig.pin_to_core = 1;
+		receiveConfig.thread_name = "can_rx";
+		esp_pthread_set_cfg(&receiveConfig);
+
 		// start(false): nincs külön frissítő szál, a frissítést a saját taskunk végzi a közös zár alatt
 		canStarted = isobus::CANHardwareInterface::start(false) && canDriver->get_is_valid();
+		esp_pthread_cfg_t defaultConfig = esp_pthread_get_default_config();
+		esp_pthread_set_cfg(&defaultConfig);
 		if (!canStarted)
 		{
 			VT_LOGE(TAG, "A CAN interfész nem indult el (TWAI)");

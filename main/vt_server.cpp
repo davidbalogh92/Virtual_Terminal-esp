@@ -51,6 +51,23 @@ void EspVtServer::tick()
 {
 	update();
 
+	// Memória napló feltöltés közben (5 mp-enként), hogy látszódjon, mi fogyasztja a belső RAM-ot
+	static std::uint32_t lastMemoryLog = 0;
+	if (isobus::SystemTiming::time_expired_ms(lastMemoryLog, 5000))
+	{
+		lastMemoryLog = isobus::SystemTiming::get_timestamp_ms();
+		for (const auto &ws : managedWorkingSetList)
+		{
+			if (ws->is_object_pool_transfer_in_progress())
+			{
+				VT_LOGI(TAG, "Feltöltés: %.0f%%, szabad belső RAM: %u B, PSRAM: %u kB",
+				        static_cast<double>(ws->iop_load_percentage()),
+				        static_cast<unsigned>(board::free_internal_ram()),
+				        static_cast<unsigned>(board::free_psram() / 1024u));
+			}
+		}
+	}
+
 	// Nyomva tartott gombok: "still held" ismétlés
 	for (auto &key : heldKeys)
 	{
