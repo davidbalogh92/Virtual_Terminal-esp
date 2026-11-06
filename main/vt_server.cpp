@@ -58,7 +58,7 @@ void EspVtServer::tick()
 		lastMemoryLog = isobus::SystemTiming::get_timestamp_ms();
 		for (const auto &ws : managedWorkingSetList)
 		{
-			if (ws->is_object_pool_transfer_in_progress())
+			if (ws->is_object_pool_transfer_in_progress() && (ws->iop_load_percentage() < 100.0f))
 			{
 				VT_LOGI(TAG, "Feltöltés: %.0f%%, szabad belső RAM: %u B, PSRAM: %u kB; %s",
 				        static_cast<double>(ws->iop_load_percentage()),

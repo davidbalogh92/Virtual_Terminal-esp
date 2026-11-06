@@ -88,6 +88,12 @@ private:
 	bool settingsVisible = false;
 	bool hadActiveWorkingSet = false;
 	std::uint32_t lastRebuildMs = 0;
+	std::uint32_t lastRebuildDurationMs = 0;
+	std::uint32_t pressStartMs = 0;
+	std::uint32_t lastRebuildLogMs = 0;
+	std::uint32_t rebuildCount = 0;
+	std::uint32_t rebuildTotalMs = 0;
+	std::uint32_t rebuildMaxMs = 0;
 	std::uint32_t lastSidebarMs = 0;
 	std::uint32_t lastStatusMs = 0;
 	std::uint32_t lastBrightnessChangeMs = 0;

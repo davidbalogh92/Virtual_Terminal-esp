@@ -9,6 +9,7 @@
 #include "vt_log.hpp"
 #include "vt_text.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <mutex>
 #include <string>
@@ -25,6 +26,19 @@ namespace
 
 	constexpr int TILE_SIZE = 96;
 	constexpr std::uint32_t REBUILD_INTERVAL_MS = 80;
+	constexpr std::uint32_t MAX_PRESS_DEFER_MS = 1500;
+
+	bool pointer_pressed()
+	{
+		for (lv_indev_t *indev = lv_indev_get_next(nullptr); nullptr != indev; indev = lv_indev_get_next(indev))
+		{
+			if ((LV_INDEV_TYPE_POINTER == lv_indev_get_type(indev)) && (LV_INDEV_STATE_PRESSED == lv_indev_get_state(indev)))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
 	constexpr std::uint32_t SIDEBAR_INTERVAL_MS = 300;
 	constexpr std::uint32_t STATUS_INTERVAL_MS = 1000;
 	constexpr std::uint32_t BRIGHTNESS_SAVE_DELAY_MS = 3000;
@@ -590,11 +604,42 @@ void UiShell::tick()
 		server.needRedraw = true;
 	}
 
-	if (hasActive && !settingsVisible && server.needRedraw && ((now - lastRebuildMs) >= REBUILD_INTERVAL_MS))
+	// Újraépítés. Amíg az ujj a kijelzőn van, nem építjük újra (legfeljebb MAX_PRESS_DEFER_MS-ig):
+	// az újraépítés törölné a megnyomott gombot, és a felengedés elveszne (nem működő érintés).
+	// Az újraépítések között legalább kétszer annyi idő marad, mint amennyi egy újraépítés volt,
+	// hogy az érintés feldolgozására is jusson idő.
+	const bool pressed = pointer_pressed();
+	if (!pressed)
+	{
+		pressStartMs = 0;
+	}
+	else if (0 == pressStartMs)
+	{
+		pressStartMs = now;
+	}
+	const bool deferForPress = pressed && ((now - pressStartMs) < MAX_PRESS_DEFER_MS);
+	const std::uint32_t interval = std::max<std::uint32_t>(REBUILD_INTERVAL_MS, 2u * lastRebuildDurationMs);
+	if (hasActive && !settingsVisible && server.needRedraw && !deferForPress && ((now - lastRebuildMs) >= interval))
 	{
 		server.needRedraw = false;
 		lastRebuildMs = now;
 		renderer.rebuild();
+		lastRebuildDurationMs = lv_tick_get() - now;
+		rebuildCount++;
+		rebuildTotalMs += lastRebuildDurationMs;
+		rebuildMaxMs = std::max(rebuildMaxMs, lastRebuildDurationMs);
+	}
+	if ((now - lastRebuildLogMs) >= 10000u)
+	{
+		if (0u != rebuildCount)
+		{
+			VT_LOGI(TAG, "Újraépítés: %u db / 10 mp, átlag %u ms, max %u ms", static_cast<unsigned>(rebuildCount),
+			        static_cast<unsigned>(rebuildTotalMs / rebuildCount), static_cast<unsigned>(rebuildMaxMs));
+		}
+		lastRebuildLogMs = now;
+		rebuildCount = 0;
+		rebuildTotalMs = 0;
+		rebuildMaxMs = 0;
 	}
 
 	std::uint64_t dumpName = 0;
