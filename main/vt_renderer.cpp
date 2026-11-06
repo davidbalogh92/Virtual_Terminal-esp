@@ -100,6 +100,12 @@ lv_obj_t *VtRenderer::make_box(lv_obj_t *parent, int x, int y, int w, int h, con
 void VtRenderer::make_interactive(lv_obj_t *object, Role role, std::uint16_t objectId, ObjectType type)
 {
 	lv_obj_add_flag(object, LV_OBJ_FLAG_CLICKABLE);
+	// Azonnali visszajelzés nyomáskor (nem kell hozzá újraépítés): sárga keret
+	// (border_post: a gyerek objektumok, pl. képek fölé rajzolódik)
+	lv_obj_set_style_border_width(object, 4, LV_STATE_PRESSED);
+	lv_obj_set_style_border_color(object, lv_color_make(0xFF, 0xB0, 0x20), LV_STATE_PRESSED);
+	lv_obj_set_style_border_opa(object, LV_OPA_COVER, LV_STATE_PRESSED);
+	lv_obj_set_style_border_post(object, true, LV_STATE_PRESSED);
 	lv_obj_set_user_data(object, reinterpret_cast<void *>(static_cast<std::uintptr_t>(pack(static_cast<std::uint8_t>(role), type, objectId))));
 	lv_obj_add_event_cb(object, on_event, LV_EVENT_ALL, this);
 }
