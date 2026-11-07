@@ -23,6 +23,7 @@ struct AppSettings
 	std::string staSsid;
 	std::string staPassword;
 	bool dumpReceivedPools = true; ///< Minden feltöltött poolt elment hibakereséshez (/vt/dump)
+	bool showSplash = true; ///< „HOME MADE VT” indulóképernyő
 };
 
 /// A globális beállítás példány

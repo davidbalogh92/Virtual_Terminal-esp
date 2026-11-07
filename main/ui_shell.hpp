@@ -82,6 +82,7 @@ private:
 	lv_obj_t *staSsidArea = nullptr;
 	lv_obj_t *staPasswordArea = nullptr;
 	lv_obj_t *dumpSwitch = nullptr;
+	lv_obj_t *splashSwitch = nullptr;
 	lv_obj_t *infoLabel = nullptr;
 	lv_obj_t *poolList = nullptr;
 

@@ -16,10 +16,16 @@
 #include "heap_diag_esp.h"
 #include "esp_ota_ops.h"
 #include "lvgl.h"
+#include "vt_fonts.hpp"
 #include "esp_vfs_fat.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "nvs_flash.h"
 
 #include <cstring>
+
+extern "C" const std::uint8_t splash_start[] asm("_binary_splash_rgb565_start");
+extern "C" const std::uint8_t splash_end[] asm("_binary_splash_rgb565_end");
 
 namespace
 {
@@ -72,6 +78,45 @@ namespace
 		std::strncpy(config.firmware_version, board::firmware_version().c_str(), sizeof(config.firmware_version) - 1);
 		net_start(&config);
 	}
+	// ---- Indulóképernyő (HOME MADE VT) --------------------------------------------------
+	// A kép 1024x600 RGB565, a tools/splash/make_splash.py készíti; a verziószámot ide írjuk rá.
+	constexpr std::uint32_t SPLASH_MIN_MS = 2500;
+	constexpr std::uint32_t SPLASH_WIDTH = 1024;
+	constexpr std::uint32_t SPLASH_HEIGHT = 600;
+
+	lv_obj_t *show_splash()
+	{
+		static lv_image_dsc_t descriptor = {};
+		const std::size_t size = static_cast<std::size_t>(splash_end - splash_start);
+		if (size != (SPLASH_WIDTH * SPLASH_HEIGHT * 2u))
+		{
+			VT_LOGW(TAG, "Hibás indulóképernyő kép (%u bájt)", static_cast<unsigned>(size));
+			return nullptr;
+		}
+		descriptor.header.magic = LV_IMAGE_HEADER_MAGIC;
+		descriptor.header.cf = LV_COLOR_FORMAT_RGB565;
+		descriptor.header.w = SPLASH_WIDTH;
+		descriptor.header.h = SPLASH_HEIGHT;
+		descriptor.header.stride = SPLASH_WIDTH * 2u;
+		descriptor.data_size = static_cast<std::uint32_t>(size);
+		descriptor.data = splash_start;
+
+		lv_obj_t *screen = lv_screen_active();
+		lv_obj_set_style_bg_color(screen, lv_color_hex(0x15181D), 0);
+		lv_obj_t *root = lv_obj_create(screen);
+		lv_obj_remove_style_all(root);
+		lv_obj_set_size(root, lv_pct(100), lv_pct(100));
+		lv_obj_t *image = lv_image_create(root);
+		lv_image_set_src(image, &descriptor);
+		lv_obj_center(image);
+
+		lv_obj_t *version = lv_label_create(root);
+		lv_label_set_text_fmt(version, "ISOBUS Virtual Terminal · v%s", board::firmware_version().c_str());
+		lv_obj_set_style_text_font(version, vt_fonts::ui(16), 0);
+		lv_obj_set_style_text_color(version, lv_color_hex(0x7D8590), 0);
+		lv_obj_align(version, LV_ALIGN_BOTTOM_MID, 0, -14);
+		return root;
+	}
 } // namespace
 
 extern "C" void app_main()
@@ -91,30 +136,30 @@ extern "C" void app_main()
 	// A Wi-Fi társprocesszor (SDIO) indítása az ISOBUS előtt: az SDIO meghajtó belső DMA memóriát
 	// kér, és ha közben már egy mentett pool feldolgozása fut (az ECU rögtön kéri), elfogyhat,
 	// amitől az esp_hosted összeomlik és a VT körbe újraindul.
-	lv_obj_t *bootLabel = nullptr;
-	if (displayOk && board::lvgl_lock(-1))
+	const std::uint32_t splashStart = lv_tick_get();
+	lv_obj_t *splash = nullptr;
+	if (displayOk && settings.showSplash && board::lvgl_lock(-1))
 	{
-		lv_obj_set_style_bg_color(lv_screen_active(), lv_color_hex(0x202830), 0);
-		bootLabel = lv_label_create(lv_screen_active());
-		lv_label_set_text(bootLabel, "HOME MADE VT\nindul...");
-		lv_obj_set_style_text_align(bootLabel, LV_TEXT_ALIGN_CENTER, 0);
-		lv_obj_set_style_text_color(bootLabel, lv_color_white(), 0);
-		lv_obj_set_style_text_font(bootLabel, &lv_font_montserrat_28, 0);
-		lv_obj_center(bootLabel);
+		splash = show_splash();
 		board::lvgl_unlock();
 	}
 	start_network(settings);
 	net_wait_init_done(10000);
-	if ((nullptr != bootLabel) && board::lvgl_lock(-1))
-	{
-		lv_obj_delete(bootLabel);
-		board::lvgl_unlock();
-	}
-
 	EspVtServer *server = isobus_task::start(storage, settings);
 
 	static VtRenderer renderer(*server);
 	static UiShell shell(*server, renderer);
+
+	// Az indulóképernyő legalább SPLASH_MIN_MS-ig látszik (közben az ISOBUS már fut)
+	while ((nullptr != splash) && ((lv_tick_get() - splashStart) < SPLASH_MIN_MS))
+	{
+		vTaskDelay(pdMS_TO_TICKS(50));
+	}
+	if ((nullptr != splash) && board::lvgl_lock(-1))
+	{
+		lv_obj_delete(splash);
+		board::lvgl_unlock();
+	}
 	if (displayOk && board::lvgl_lock(-1))
 	{
 		shell.create();

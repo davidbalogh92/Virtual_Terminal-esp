@@ -27,6 +27,9 @@ A kommunikáció és a kódkommentek magyarul.
 - Képek: `lv_draw_buf` ARGB8888, megosztott tulajdon (`ImageBuffer`), gyorsítótárban; a kép objektum törlésekor
   szabadul fel.
 - Nem támogatott objektum: lila keret + `?típus`. Új típus támogatásakor a `render()` switch-be kerül.
+- Indulóképernyő: `main/assets/splash.rgb565` (1024×600 RGB565, beágyazva), forrása `tools/splash/splash.html`,
+  újragenerálás: `python3 tools/splash/make_splash.py`. A verziószámot a `main.cpp` írja rá. Min. 2,5 mp,
+  közben indul a Wi-Fi és az ISOBUS; a beállításokban kikapcsolható (`showSplash`).
 - Fontok: Tiny TTF (DejaVu Sans / Sans Mono), méret a VT karaktercella alapján, fix szélességnél betűköz
   igazítással. Szimbólumok (LV_SYMBOL_*) a Montserrat fallback-ből jönnek.
 
@@ -46,10 +49,6 @@ A kommunikáció és a kódkommentek magyarul.
 - Chip revízió: rev3.x (alap) és rev1.x (`config/rev1.defaults`) külön bin
 
 ## Ismert hiányok / következő lépések
-
-- **Indulóképernyő (kért, következő verzió):** „HOME MADE VT” felirat, alatta „Powered by Duct Tape & Zip Ties”,
-  saját rajz: kijelző szigszalag csíkokkal a sarkokon, fekete gyorskötöző, általános kék-sárga kenőspray flakon
-  (márkalogó nélkül), kicsiben a verziószám. 2–3 mp, amíg a CAN/Wi-Fi indul; a beállításokban kikapcsolható.
 
 - AUX-N hozzárendelés (az AgIsoStack szerver ezt még nem kezeli – saját megvalósítás kell)
 - Window Mask, Key Group, Animation, Scaled Graphic, villogás, hangjelzés

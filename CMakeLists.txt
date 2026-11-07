@@ -5,6 +5,6 @@ cmake_minimum_required(VERSION 3.16)
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 
 # A firmware verziója: ezt mutatja a beállítások oldal és a webes OTA oldal is.
-set(PROJECT_VER "0.1.0")
+set(PROJECT_VER "0.2.0")
 
 project(Virtual_Terminal_esp)

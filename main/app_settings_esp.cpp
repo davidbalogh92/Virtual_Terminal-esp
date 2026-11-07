@@ -59,6 +59,7 @@ void app_settings_load()
 	s.staSsid = read_string(handle, "stassid", s.staSsid);
 	s.staPassword = read_string(handle, "stapass", s.staPassword);
 	s.dumpReceivedPools = (0 != read_u8(handle, "dump", s.dumpReceivedPools ? 1 : 0));
+	s.showSplash = (0 != read_u8(handle, "splash", s.showSplash ? 1 : 0));
 	nvs_close(handle);
 
 	if ((s.vtVersion < 3) || (s.vtVersion > 6))
@@ -90,6 +91,7 @@ void app_settings_save()
 	nvs_set_str(handle, "stassid", s.staSsid.c_str());
 	nvs_set_str(handle, "stapass", s.staPassword.c_str());
 	nvs_set_u8(handle, "dump", s.dumpReceivedPools ? 1 : 0);
+	nvs_set_u8(handle, "splash", s.showSplash ? 1 : 0);
 	nvs_commit(handle);
 	nvs_close(handle);
 }

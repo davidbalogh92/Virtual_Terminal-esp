@@ -21,6 +21,7 @@ idf_component_register(
     fonts/DejaVuSans-Bold.ttf
     fonts/DejaVuSansMono.ttf
     fonts/DejaVuSansMono-Bold.ttf
+    assets/splash.rgb565
   REQUIRES agisostack
   PRIV_REQUIRES
     app_update

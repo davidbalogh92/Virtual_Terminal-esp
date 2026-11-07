@@ -1,0 +1,89 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+html,body{margin:0;background:#15181d}
+</style></head><body>
+<svg width="1024" height="600" viewBox="0 0 1024 600" xmlns="http://www.w3.org/2000/svg" font-family="DejaVu Sans, sans-serif">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="40%" r="75%">
+      <stop offset="0" stop-color="#2a2f37"/><stop offset="1" stop-color="#121418"/>
+    </radialGradient>
+    <linearGradient id="tape" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c9ccd0"/><stop offset="0.5" stop-color="#a9adb2"/><stop offset="1" stop-color="#8e9298"/>
+    </linearGradient>
+    <linearGradient id="can" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#1d4f9c"/><stop offset="0.35" stop-color="#3a7bd5"/><stop offset="1" stop-color="#143c7a"/>
+    </linearGradient>
+    <linearGradient id="screen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1f3b2a"/><stop offset="1" stop-color="#0e1f15"/>
+    </linearGradient>
+    <pattern id="weave" width="6" height="6" patternUnits="userSpaceOnUse">
+      <path d="M0 6 L6 0" stroke="#ffffff" stroke-opacity="0.12" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect width="1024" height="600" fill="url(#bg)"/>
+
+  <!-- Kijelző -->
+  <g transform="translate(300 40) rotate(-3 210 140)">
+    <rect x="0" y="0" width="420" height="280" rx="18" fill="#0b0c0e" stroke="#3b3f46" stroke-width="4"/>
+    <rect x="22" y="22" width="376" height="236" rx="6" fill="url(#screen)"/>
+    <!-- egyszerű VT tartalom a kijelzőn -->
+    <rect x="40" y="40" width="250" height="200" fill="none" stroke="#4caf50" stroke-opacity="0.5" stroke-width="2"/>
+    <text x="165" y="128" fill="#7ee08a" font-size="44" font-weight="bold" text-anchor="middle">120</text>
+    <text x="165" y="160" fill="#7ee08a" font-size="18" text-anchor="middle" opacity="0.8">kg/ha</text>
+    <rect x="60" y="190" width="210" height="16" rx="4" fill="#1e3a26"/>
+    <rect x="60" y="190" width="140" height="16" rx="4" fill="#4caf50"/>
+    <g fill="#2e4a38" stroke="#4caf50" stroke-opacity="0.6">
+      <rect x="306" y="40" width="74" height="40" rx="4"/><rect x="306" y="90" width="74" height="40" rx="4"/>
+      <rect x="306" y="140" width="74" height="40" rx="4"/><rect x="306" y="190" width="74" height="40" rx="4"/>
+    </g>
+    <!-- repedés a sarokban -->
+    <path d="M378 240 l-22 -18 l8 -10 l-16 -14" stroke="#cfe8d4" stroke-opacity="0.5" stroke-width="1.5" fill="none"/>
+
+    <!-- Szigszalag csíkok a sarkokon -->
+    <g fill="url(#tape)">
+      <g transform="translate(-34 18) rotate(-38)"><rect width="130" height="38" rx="2"/><rect width="130" height="38" fill="url(#weave)"/>
+        <path d="M130 0 l6 6 l-5 6 l6 7 l-5 6 l6 7 l-8 6 z" fill="#a9adb2"/></g>
+      <g transform="translate(330 -26) rotate(36)"><rect width="130" height="38" rx="2"/><rect width="130" height="38" fill="url(#weave)"/>
+        <path d="M0 0 l-6 6 l5 6 l-6 7 l5 6 l-6 7 l8 6 z" fill="#a9adb2"/></g>
+      <g transform="translate(-26 238) rotate(32)"><rect width="90" height="38" rx="2"/><rect width="90" height="38" fill="url(#weave)"/></g>
+      <g transform="translate(366 284) rotate(-34)"><rect width="90" height="38" rx="2"/><rect width="90" height="38" fill="url(#weave)"/></g>
+    </g>
+
+    <!-- Gyorskötöző a bal oldalon (tartókonzolhoz) -->
+    <g>
+      <rect x="-60" y="120" width="40" height="70" rx="6" fill="#4a4f57"/>
+      <path d="M-70 132 C -30 120, -10 120, 6 132" stroke="#111" stroke-width="9" fill="none" stroke-linecap="round"/>
+      <path d="M-70 132 C -30 120, -10 120, 6 132" stroke="#2b2b2b" stroke-width="9" fill="none" stroke-dasharray="2 4"/>
+      <rect x="-82" y="124" width="16" height="16" rx="2" fill="#111"/>
+      <path d="M-74 140 L -96 196" stroke="#111" stroke-width="8" stroke-linecap="round"/>
+      <path d="M-74 140 L -96 196" stroke="#2b2b2b" stroke-width="8" stroke-dasharray="2 4"/>
+    </g>
+  </g>
+
+  <!-- Általános kenőspray flakon (márkajelzés nélkül) -->
+  <g transform="translate(800 120) rotate(12)">
+    <rect x="18" y="-28" width="34" height="22" rx="4" fill="#d9a400"/>
+    <rect x="30" y="-36" width="10" height="10" rx="2" fill="#222"/>
+    <path d="M40 -32 L 92 -46" stroke="#c0392b" stroke-width="4" stroke-linecap="round"/>
+    <path d="M6 0 Q 35 -16 64 0 Z" fill="#9aa0a6"/>
+    <rect x="6" y="0" width="58" height="200" rx="8" fill="url(#can)"/>
+    <rect x="6" y="60" width="58" height="70" fill="#f2c200"/>
+    <text x="35" y="102" fill="#1d4f9c" font-size="16" font-weight="bold" text-anchor="middle">MIND</text>
+    <text x="35" y="120" fill="#1d4f9c" font-size="11" text-anchor="middle">-OLDÓ</text>
+    <rect x="6" y="196" width="58" height="10" rx="4" fill="#9aa0a6"/>
+    <!-- permetfelhő -->
+    <g fill="#bcd4f0" opacity="0.35"><circle cx="100" cy="-50" r="6"/><circle cx="114" cy="-58" r="4"/><circle cx="110" cy="-42" r="3"/></g>
+  </g>
+
+  <!-- Felirat -->
+  <g text-anchor="middle">
+    <text x="512" y="468" fill="#f1f1f1" font-size="74" font-weight="bold" letter-spacing="4">HOME MADE <tspan fill="#ffb020">VT</tspan></text>
+    <!-- szigszalag csík a felirat alatt -->
+    <g transform="translate(300 492) rotate(-1)">
+      <rect width="424" height="40" fill="url(#tape)"/><rect width="424" height="40" fill="url(#weave)"/>
+      <path d="M0 0 l-6 6 l5 7 l-6 7 l5 7 l-6 7 l8 6 z M424 0 l6 6 l-5 7 l6 7 l-5 7 l6 7 l-8 6 z" fill="#a9adb2"/>
+      <text x="212" y="27" fill="#2b2e33" font-size="20" font-style="italic" font-weight="bold">Powered by Duct Tape &amp; Zip Ties</text>
+    </g>
+
+  </g>
+</svg>
+</body></html>

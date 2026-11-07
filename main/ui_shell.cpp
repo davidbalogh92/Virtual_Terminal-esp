@@ -394,6 +394,13 @@ void UiShell::create_settings(lv_obj_t *screen)
 	}
 	languageDropdown = add_dropdown(terminal, "Nyelv (a gépeknek küldve)", "Magyar\nEnglish\nDeutsch", languageIndex);
 	instanceDropdown = add_dropdown(terminal, "Terminál száma", "VT1\nVT2\nVT3\nVT4", pending.vtFunctionInstance);
+	lv_obj_t *splashRow = add_row(terminal, "Indulóképernyő");
+	splashSwitch = lv_switch_create(splashRow);
+	lv_obj_set_size(splashSwitch, 70, 36);
+	if (pending.showSplash)
+	{
+		lv_obj_add_state(splashSwitch, LV_STATE_CHECKED);
+	}
 
 	// -- Wi-Fi --
 	lv_obj_t *wifi = add_section("Wi-Fi és firmware frissítés");
@@ -770,6 +777,7 @@ void UiShell::on_save_restart(lv_event_t *event)
 	s.staSsid = lv_textarea_get_text(self->staSsidArea);
 	s.staPassword = lv_textarea_get_text(self->staPasswordArea);
 	s.dumpReceivedPools = lv_obj_has_state(self->dumpSwitch, LV_STATE_CHECKED);
+	s.showSplash = lv_obj_has_state(self->splashSwitch, LV_STATE_CHECKED);
 
 	if (!s.apPassword.empty() && (s.apPassword.size() < 8))
 	{
