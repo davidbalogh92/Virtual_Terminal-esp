@@ -40,6 +40,14 @@ A kommunikáció és a kódkommentek magyarul.
   ha nincs, a gép kedvence. `aux_tick()` 0,5 mp-enként küldi az Auxiliary Assignment Type 2 parancsot, amint a gép
   poolja kész és a beviteli egység jelen van. Tanuló mód = VT státusz busy 0x40. Képernyő: `ui_aux.cpp`
   (eseménykezelőben nem töröl, a teendőt a `tick()` hajtja végre).
+- Bemenet engedélyezés: a joystick csak az engedélyezett bemenetei állapotát küldi → a VT minden hozzárendelt
+  bemenetre Auxiliary Input Status Type 2 Enable (**0x25**) parancsot küld (`aux_update_input_enables`).
+- Ellenőrzés PC-n, virtuális CAN buszon (VT + gép + joystick egy folyamatban):
+  `aux_sim <gep.iop> <funkcio_id> <joystick.iop> <bemenet_id>` (tools/pc_preview), pl. az AgIsoStack
+  `examples/virtual_terminal/aux_functions` (10000) és `aux_inputs` (3020) poolokkal → „AUX SZIMULÁCIÓ: OK”.
+- AgIsoStack javítás (`components/agisostack/agiso_patches.cmake`, a submodule érintetlen): broadcast üzenetre
+  nincs NACK a még nem kapcsolódott kliensnek (különben a joystick AUX Maintenance üzenetére jövő NACK miatt
+  végtelenül újrakapcsolódik).
 - Hang: `audio_esp.c` (ES8311 a BSP-n át, 16 kHz, saját task, sorba tett parancsok, félbeszakítható).
   A szerver `control_audio_signal` felülírása csak sorba tesz. Hangerő: gép parancs × beállítás.
 

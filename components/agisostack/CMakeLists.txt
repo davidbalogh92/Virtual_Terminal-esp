@@ -9,6 +9,8 @@ endif()
 
 file(GLOB AGISO_ISOBUS_SRCS ${AGISO_ROOT}/isobus/src/*.cpp)
 file(GLOB AGISO_UTILITY_SRCS ${AGISO_ROOT}/utility/src/*.cpp)
+include(${CMAKE_CURRENT_LIST_DIR}/agiso_patches.cmake)
+agiso_apply_patches(${AGISO_ROOT} ${CMAKE_CURRENT_BINARY_DIR}/agiso_patched AGISO_ISOBUS_SRCS)
 
 set(AGISO_REQUIRES driver esp_timer pthread freertos log)
 

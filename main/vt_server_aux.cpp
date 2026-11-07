@@ -29,7 +29,7 @@ namespace
 	constexpr std::uint8_t PREFERRED_ASSIGNMENT = 0x22;
 	constexpr std::uint8_t ASSIGNMENT_COMMAND = 0x24;
 	constexpr std::uint8_t INPUT_STATUS_MESSAGE = 0x26;
-	constexpr std::uint8_t INPUT_STATUS_ENABLE = 0x27;
+	constexpr std::uint8_t INPUT_STATUS_ENABLE = 0x25;
 	constexpr std::uint8_t BUSY_LEARN_MODE = 0x40;
 	constexpr std::uint32_t UNIT_TIMEOUT_MS = 3000; ///< Ennyi Maintenance nélkül a beviteli egység nincs jelen
 	constexpr std::uint32_t TICK_INTERVAL_MS = 500;
@@ -49,6 +49,28 @@ void EspVtServer::aux_rx(const isobus::CANMessage &message, void *parent)
 	if ((nullptr != parent) && (message.get_data_length() >= 1))
 	{
 		static_cast<EspVtServer *>(parent)->aux_handle_message(message, true);
+	}
+}
+
+void EspVtServer::aux_rx_broadcast(const isobus::CANMessage &message, void *parent)
+{
+	// A joystick normál üzemben a VT->ECU PGN-en, mindenkinek küldi a bemenetei állapotát (0x26).
+	// Csak hibakereséshez számoljuk: így látszik, eljut-e a gombnyomás a buszra.
+	auto *self = static_cast<EspVtServer *>(parent);
+	const auto &data = message.get_data();
+	if ((nullptr == self) || (data.size() < 8) || (INPUT_STATUS_MESSAGE != data[0]) || (nullptr == message.get_source_control_function()))
+	{
+		return;
+	}
+	self->auxStatusCount++;
+	const std::uint16_t inputId = static_cast<std::uint16_t>(data[1] | (static_cast<std::uint16_t>(data[2]) << 8));
+	const std::uint16_t value1 = static_cast<std::uint16_t>(data[3] | (static_cast<std::uint16_t>(data[4]) << 8));
+	auto last = self->auxLastStatusValues.find(inputId);
+	if ((last == self->auxLastStatusValues.end()) || (last->second != value1))
+	{
+		VT_LOGI(TAG, "Joystick állapot a buszon: bemenet %u, érték %u, állapot 0x%02x (eddig %u üzenet)", static_cast<unsigned>(inputId),
+		        static_cast<unsigned>(value1), static_cast<unsigned>(data[7]), static_cast<unsigned>(self->auxStatusCount));
+		self->auxLastStatusValues[inputId] = value1;
 	}
 }
 
@@ -111,6 +133,15 @@ void EspVtServer::aux_handle_message(const isobus::CANMessage &message, bool)
 				}
 				VT_LOGI(TAG, "Kedvenc hozzárendelés a géptől %016llx: %u egység, %u funkció", static_cast<unsigned long long>(sourceName),
 				        static_cast<unsigned>(devices.size()), static_cast<unsigned>(pairs));
+				for (const auto &device : devices)
+				{
+					VT_LOGI(TAG, "  egység %016llx (modell %u, %s)", static_cast<unsigned long long>(device.name), static_cast<unsigned>(device.modelCode),
+					        aux_unit_present(device.name) ? "jelen" : "NINCS jelen");
+					for (const auto &pair : device.functionToInput)
+					{
+						VT_LOGI(TAG, "    funkció %u <- bemenet %u", static_cast<unsigned>(pair.first), static_cast<unsigned>(pair.second));
+					}
+				}
 				auxLastTick_ms = 0;
 			}
 			else
@@ -144,6 +175,10 @@ void EspVtServer::aux_handle_message(const isobus::CANMessage &message, bool)
 				{
 					VT_LOGW(TAG, "A gép elutasította a hozzárendelést (funkció %u, hiba 0x%02x)", static_cast<unsigned>(functionId), static_cast<unsigned>(errors));
 				}
+				else
+				{
+					VT_LOGI(TAG, "A gép elfogadta a hozzárendelést (funkció %u, kód 0x%02x)", static_cast<unsigned>(functionId), static_cast<unsigned>(errors));
+				}
 			}
 		}
 		break;
@@ -151,10 +186,10 @@ void EspVtServer::aux_handle_message(const isobus::CANMessage &message, bool)
 		case INPUT_STATUS_ENABLE:
 		{
 			// A beviteli egység válasza az engedélyezésre
-			if ((data.size() >= 5) && (0 != data[4]))
+			if (data.size() >= 5)
 			{
-				VT_LOGW(TAG, "A joystick elutasította a bemenet engedélyezését (bemenet %u, hiba 0x%02x)",
-				        static_cast<unsigned>(data[1] | (static_cast<std::uint16_t>(data[2]) << 8)), static_cast<unsigned>(data[4]));
+				VT_LOGI(TAG, "Joystick válasz az engedélyezésre: bemenet %u, állapot %u, hiba 0x%02x",
+				        static_cast<unsigned>(data[1] | (static_cast<std::uint16_t>(data[2]) << 8)), static_cast<unsigned>(data[3]), static_cast<unsigned>(data[4]));
 			}
 		}
 		break;

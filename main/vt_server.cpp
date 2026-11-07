@@ -37,6 +37,7 @@ void EspVtServer::start()
 
 	// AUX-N: Maintenance, Preferred Assignment, hozzárendelés válaszok, tanuló módú állapotüzenetek
 	isobus::CANNetworkManager::CANNetwork.add_any_control_function_parameter_group_number_callback(static_cast<std::uint32_t>(isobus::CANLibParameterGroupNumber::ECUtoVirtualTerminal), aux_rx, this);
+	isobus::CANNetworkManager::CANNetwork.add_any_control_function_parameter_group_number_callback(static_cast<std::uint32_t>(isobus::CANLibParameterGroupNumber::VirtualTerminalToECU), aux_rx_broadcast, this);
 	aux_load();
 	VT_LOGI(TAG, "VT szerver elindult (verzió %u, nyelv %s)", static_cast<unsigned>(get_vt_version_byte(config.version)), config.language.c_str());
 }

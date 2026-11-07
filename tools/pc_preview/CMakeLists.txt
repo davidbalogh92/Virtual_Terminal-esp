@@ -25,6 +25,8 @@ target_compile_definitions(lvgl PUBLIC LV_CONF_PATH="${CMAKE_CURRENT_LIST_DIR}/l
 
 # ---- AgIsoStack++ (CAN meghajtó nélkül) ----
 file(GLOB AGISO_SRCS ${AGISO_ROOT}/isobus/src/*.cpp ${AGISO_ROOT}/utility/src/*.cpp)
+include(${CMAKE_CURRENT_LIST_DIR}/../../components/agisostack/agiso_patches.cmake)
+agiso_apply_patches(${AGISO_ROOT} ${CMAKE_CURRENT_BINARY_DIR}/agiso_patched AGISO_SRCS)
 add_library(agiso STATIC ${AGISO_SRCS} ${AGISO_ROOT}/hardware_integration/src/can_hardware_interface.cpp)
 target_include_directories(agiso PUBLIC ${AGISO_ROOT}/isobus/include ${AGISO_ROOT}/utility/include ${AGISO_ROOT}/hardware_integration/include)
 find_package(Threads REQUIRED)
@@ -50,3 +52,17 @@ target_include_directories(vt_preview PRIVATE ${MAIN_DIR})
 target_compile_definitions(vt_preview PRIVATE FONT_DIR="${MAIN_DIR}/fonts")
 target_compile_options(vt_preview PRIVATE -Wall -Wextra)
 target_link_libraries(vt_preview PRIVATE agiso lvgl m)
+
+# ---- AUX-N szimuláció virtuális CAN buszon (VT szerver + gép + joystick egy folyamatban) ----
+add_executable(aux_sim
+  aux_sim.cpp
+  board_host.cpp
+  host_stubs.cpp
+  ${MAIN_DIR}/vt_text.cpp
+  ${MAIN_DIR}/vt_storage.cpp
+  ${MAIN_DIR}/vt_server.cpp
+  ${MAIN_DIR}/vt_server_aux.cpp
+  ${MAIN_DIR}/vt_aux.cpp
+  ${AGISO_ROOT}/hardware_integration/src/virtual_can_plugin.cpp)
+target_include_directories(aux_sim PRIVATE ${MAIN_DIR})
+target_link_libraries(aux_sim PRIVATE agiso lvgl m)

@@ -263,6 +263,7 @@ private:
 	using AuxKey = std::pair<ManagedWorkingSet *, std::uint16_t>; ///< (gép munkakészlet, funkció)
 
 	static void aux_rx(const isobus::CANMessage &message, void *parent);
+	static void aux_rx_broadcast(const isobus::CANMessage &message, void *parent);
 	void aux_handle_message(const isobus::CANMessage &message, bool fromEcu);
 	void aux_tick();
 	void aux_update_input_enables();
@@ -283,6 +284,8 @@ private:
 	std::uint64_t auxLearnedUnit = 0;
 	std::uint16_t auxLearnedInput = isobus::NULL_OBJECT_ID;
 	std::uint32_t auxLastTick_ms = 0;
+	std::uint32_t auxStatusCount = 0;
+	std::map<std::uint16_t, std::uint16_t> auxLastStatusValues; ///< Hibakereső napló: bemenetenként az utolsó érték
 	std::set<std::pair<std::uint64_t, std::uint16_t>> auxEnabledInputs; ///< Bemenetek, amelyek állapotküldését engedélyeztük
 
 	// Riasztó maszk hangjelzése
