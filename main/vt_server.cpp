@@ -56,6 +56,7 @@ void EspVtServer::tick()
 {
 	update();
 	aux_tick();
+	alarm_audio_tick();
 
 	// Memória napló feltöltés közben (5 mp-enként), hogy látszódjon, mi fogyasztja a belső RAM-ot
 	static std::uint32_t lastMemoryLog = 0;

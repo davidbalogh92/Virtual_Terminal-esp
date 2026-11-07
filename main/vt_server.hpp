@@ -17,6 +17,7 @@
 #include <memory>
 #include <mutex>
 #include <set>
+#include <utility>
 #include <string>
 #include <vector>
 
@@ -264,6 +265,8 @@ private:
 	static void aux_rx(const isobus::CANMessage &message, void *parent);
 	void aux_handle_message(const isobus::CANMessage &message, bool fromEcu);
 	void aux_tick();
+	void aux_update_input_enables();
+	void alarm_audio_tick();
 	void aux_load();
 	void aux_save();
 	bool aux_unit_present(std::uint64_t name) const;
@@ -280,4 +283,11 @@ private:
 	std::uint64_t auxLearnedUnit = 0;
 	std::uint16_t auxLearnedInput = isobus::NULL_OBJECT_ID;
 	std::uint32_t auxLastTick_ms = 0;
+	std::set<std::pair<std::uint64_t, std::uint16_t>> auxEnabledInputs; ///< Bemenetek, amelyek állapotküldését engedélyeztük
+
+	// Riasztó maszk hangjelzése
+	const ManagedWorkingSet *alarmWorkingSet = nullptr;
+	std::uint16_t alarmMaskId = isobus::NULL_OBJECT_ID;
+	std::uint32_t alarmLastBeep_ms = 0;
+	std::uint32_t alarmLastCheck_ms = 0;
 };

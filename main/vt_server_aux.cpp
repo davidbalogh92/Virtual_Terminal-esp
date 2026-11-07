@@ -12,12 +12,14 @@
 // Minden függvény a szerver mutex alatt fut (CAN feldolgozás vagy UI).
 #include "vt_server.hpp"
 
+#include "board.hpp"
 #include "vt_log.hpp"
 
 #include "isobus/isobus/can_network_manager.hpp"
 #include "isobus/utility/system_timing.hpp"
 
 #include <algorithm>
+#include <array>
 
 namespace
 {
@@ -27,6 +29,7 @@ namespace
 	constexpr std::uint8_t PREFERRED_ASSIGNMENT = 0x22;
 	constexpr std::uint8_t ASSIGNMENT_COMMAND = 0x24;
 	constexpr std::uint8_t INPUT_STATUS_MESSAGE = 0x26;
+	constexpr std::uint8_t INPUT_STATUS_ENABLE = 0x27;
 	constexpr std::uint8_t BUSY_LEARN_MODE = 0x40;
 	constexpr std::uint32_t UNIT_TIMEOUT_MS = 3000; ///< Ennyi Maintenance nélkül a beviteli egység nincs jelen
 	constexpr std::uint32_t TICK_INTERVAL_MS = 500;
@@ -80,6 +83,10 @@ void EspVtServer::aux_handle_message(const isobus::CANMessage &message, bool)
 				for (auto it = auxLive.begin(); it != auxLive.end();)
 				{
 					it = (it->second.inputUnitName == sourceName) ? auxLive.erase(it) : std::next(it);
+				}
+				for (auto it = auxEnabledInputs.begin(); it != auxEnabledInputs.end();)
+				{
+					it = (it->first == sourceName) ? auxEnabledInputs.erase(it) : std::next(it);
 				}
 				auxLastTick_ms = 0;
 				needSidebarRefresh = true;
@@ -137,6 +144,17 @@ void EspVtServer::aux_handle_message(const isobus::CANMessage &message, bool)
 				{
 					VT_LOGW(TAG, "A gép elutasította a hozzárendelést (funkció %u, hiba 0x%02x)", static_cast<unsigned>(functionId), static_cast<unsigned>(errors));
 				}
+			}
+		}
+		break;
+
+		case INPUT_STATUS_ENABLE:
+		{
+			// A beviteli egység válasza az engedélyezésre
+			if ((data.size() >= 5) && (0 != data[4]))
+			{
+				VT_LOGW(TAG, "A joystick elutasította a bemenet engedélyezését (bemenet %u, hiba 0x%02x)",
+				        static_cast<unsigned>(data[1] | (static_cast<std::uint16_t>(data[2]) << 8)), static_cast<unsigned>(data[4]));
 			}
 		}
 		break;
@@ -385,6 +403,136 @@ void EspVtServer::aux_tick()
 			}
 		}
 	}
+	aux_update_input_enables();
+}
+
+// A beviteli egység csak az engedélyezett bemenetei állapotát küldi (Auxiliary Input Status Type 2
+// Enable parancs a VT-től) – enélkül a gép hiába kapja meg a hozzárendelést, a gombnyomás nem jut el hozzá.
+void EspVtServer::aux_update_input_enables()
+{
+	std::set<std::pair<std::uint64_t, std::uint16_t>> needed;
+	for (const auto &live : auxLive)
+	{
+		if ((vt_aux::NULL_ID != live.second.inputId) && (AuxState::Error != live.second.state))
+		{
+			needed.insert({ live.second.inputUnitName, live.second.inputId });
+		}
+	}
+
+	auto send_enable = [this](std::uint64_t unitName, std::uint16_t inputId, bool enable) {
+		auto unit = working_set_by_name(unitName);
+		if ((nullptr == unit) || (nullptr == unit->get_control_function()))
+		{
+			return false;
+		}
+		const std::array<std::uint8_t, 8> buffer = { INPUT_STATUS_ENABLE,
+			                                           static_cast<std::uint8_t>(inputId),
+			                                           static_cast<std::uint8_t>(inputId >> 8),
+			                                           static_cast<std::uint8_t>(enable ? 1 : 0),
+			                                           0xFF,
+			                                           0xFF,
+			                                           0xFF,
+			                                           0xFF };
+		const bool sent = isobus::CANNetworkManager::CANNetwork.send_can_message(static_cast<std::uint32_t>(isobus::CANLibParameterGroupNumber::VirtualTerminalToECU),
+		                                                                         buffer.data(),
+		                                                                         static_cast<std::uint32_t>(buffer.size()),
+		                                                                         serverInternalControlFunction,
+		                                                                         unit->get_control_function(),
+		                                                                         isobus::CANIdentifier::CANPriority::Priority5);
+		VT_LOGI(TAG, "Joystick bemenet %s: %u%s", enable ? "engedélyezve" : "letiltva", static_cast<unsigned>(inputId), sent ? "" : " – SIKERTELEN");
+		return sent;
+	};
+
+	for (const auto &input : needed)
+	{
+		if ((0 == auxEnabledInputs.count(input)) && aux_unit_present(input.first) && send_enable(input.first, input.second, true))
+		{
+			auxEnabledInputs.insert(input);
+		}
+	}
+	for (auto it = auxEnabledInputs.begin(); it != auxEnabledInputs.end();)
+	{
+		if (0 == needed.count(*it))
+		{
+			if (aux_unit_present(it->first))
+			{
+				send_enable(it->first, it->second, false);
+			}
+			it = auxEnabledInputs.erase(it);
+		}
+		else
+		{
+			++it;
+		}
+	}
+}
+
+void EspVtServer::alarm_audio_tick()
+{
+	if (!isobus::SystemTiming::time_expired_ms(alarmLastCheck_ms, 100))
+	{
+		return;
+	}
+	const std::uint32_t now = isobus::SystemTiming::get_timestamp_ms();
+	alarmLastCheck_ms = now;
+
+	// A legsürgetőbb aktív riasztó maszk (bármelyik gépé)
+	const ManagedWorkingSet *foundWorkingSet = nullptr;
+	std::uint16_t foundMask = isobus::NULL_OBJECT_ID;
+	std::uint8_t foundSignal = 3;
+	for (const auto &ws : managedWorkingSetList)
+	{
+		if (!is_ready(ws) || (nullptr == ws->get_working_set_object()))
+		{
+			continue;
+		}
+		const std::uint16_t maskId = std::static_pointer_cast<isobus::WorkingSet>(ws->get_working_set_object())->get_active_mask();
+		auto mask = ws->get_object_by_id(maskId);
+		if ((nullptr == mask) || (ObjectType::AlarmMask != mask->get_object_type()))
+		{
+			continue;
+		}
+		const auto signal = static_cast<std::uint8_t>(std::static_pointer_cast<isobus::AlarmMask>(mask)->get_signal_priority());
+		if (signal < foundSignal)
+		{
+			foundSignal = signal;
+			foundWorkingSet = ws.get();
+			foundMask = maskId;
+		}
+	}
+
+	if (nullptr == foundWorkingSet)
+	{
+		if (nullptr != alarmWorkingSet)
+		{
+			board::audio_signal(0, 0, 0, 0, 0); // a riasztás megszűnt: a hang is
+			alarmWorkingSet = nullptr;
+			alarmMaskId = isobus::NULL_OBJECT_ID;
+		}
+		return;
+	}
+
+	// Ismétlés: legmagasabb 2 mp, közepes 5 mp, legalacsonyabb csak egyszer
+	const bool isNew = (foundWorkingSet != alarmWorkingSet) || (foundMask != alarmMaskId);
+	const std::uint32_t repeat_ms = (0 == foundSignal) ? 2000u : ((1 == foundSignal) ? 5000u : 0u);
+	if (isNew || ((0 != repeat_ms) && isobus::SystemTiming::time_expired_ms(alarmLastBeep_ms, repeat_ms)))
+	{
+		switch (foundSignal)
+		{
+			case 0:
+				board::audio_signal(3, 3000, 150, 100, audioVolumePercent);
+				break;
+			case 1:
+				board::audio_signal(2, 2500, 200, 150, audioVolumePercent);
+				break;
+			default:
+				board::audio_signal(1, 2000, 200, 0, audioVolumePercent);
+				break;
+		}
+		alarmLastBeep_ms = now;
+	}
+	alarmWorkingSet = foundWorkingSet;
+	alarmMaskId = foundMask;
 }
 
 std::vector<EspVtServer::AuxFunctionView> EspVtServer::aux_functions(const WorkingSetPtr &implement) const
