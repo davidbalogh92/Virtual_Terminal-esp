@@ -2,6 +2,7 @@
 //   vt_preview <pool.iop> <kimenet.bmp> [maszk_id] [--shell | --settings]
 //   --shell:    a teljes terminál felület (oldalsáv, gépek, fényerő)
 //   --settings: a beállítások oldal
+//   --aux:      a joystick (AUX-N) hozzárendelés képernyő
 //   --incremental-test: a részleges frissítés ellenőrzése (értékek módosítása után a részleges
 //                       és a teljes újraépítés képe pixelre azonos-e)
 #include "lvgl.h"
@@ -191,6 +192,7 @@ int main(int argc, char **argv)
 	}
 	bool shellMode = false;
 	bool settingsMode = false;
+	bool auxMode = false;
 	const char *maskArgument = nullptr;
 	for (int i = 3; i < argc; i++)
 	{
@@ -203,6 +205,11 @@ int main(int argc, char **argv)
 		if ("--shell" == argument)
 		{
 			shellMode = true;
+		}
+		else if ("--aux" == argument)
+		{
+			shellMode = true;
+			auxMode = true;
 		}
 		else if ("--settings" == argument)
 		{
@@ -288,6 +295,12 @@ int main(int argc, char **argv)
 		if (settingsMode)
 		{
 			shell.show_settings(true);
+		}
+		UiAux auxScreen(server, shellRenderer);
+		if (auxMode)
+		{
+			shell.show_settings(true);
+			auxScreen.open(lv_screen_active(), 112, 0, 912, 600);
 		}
 		for (int i = 0; i < 60; i++)
 		{

@@ -33,6 +33,10 @@ public:
 	bool remove_everything();
 
 	/// Hibakereső mentés: a legutóbb feltöltött pool nyersen (<gyökér>/dump/<NAME>.iop)
+	/// Egyéb adatfájl a tároló gyökerében (pl. "aux.bin")
+	std::vector<std::uint8_t> read_file(const std::string &name) const;
+	bool write_file(const std::string &name, const std::vector<std::uint8_t> &data);
+
 	bool write_dump(std::uint64_t clientName, const std::vector<std::vector<std::uint8_t>> &iopParts);
 
 	const std::string &root() const

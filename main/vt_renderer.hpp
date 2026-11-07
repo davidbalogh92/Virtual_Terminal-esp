@@ -40,6 +40,9 @@ public:
 	/// Egy munkakészlet "névjegyének" (Working Set objektum) kirajzolása az oldalsávba
 	void render_working_set_icon(lv_obj_t *parent, const WorkingSetPtr &workingSet, int boxSize);
 
+	/// Softkey méretű jelölő (pl. AUX funkció / bemenet ikonja) kicsinyítve, boxSize x boxSize méretben
+	void render_designator(lv_obj_t *parent, const WorkingSetPtr &workingSet, std::uint16_t objectId, int boxSize);
+
 	/// Egy objektum (pl. lista elem) kirajzolása érintés nélkül, a megadott szülőbe (0,0-tól)
 	void render_object_preview(lv_obj_t *parent, const WorkingSetPtr &workingSet, std::uint16_t objectId, float scale);
 

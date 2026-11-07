@@ -4,6 +4,7 @@
 #include "esp_app_desc.h"
 #include "esp_chip_info.h"
 #include "esp_heap_caps.h"
+#include "audio_esp.h"
 #include "heap_diag_esp.h"
 #include "esp_system.h"
 
@@ -75,5 +76,15 @@ namespace board
 	void restart()
 	{
 		esp_restart();
+	}
+
+	void audio_signal(std::uint8_t activations, std::uint16_t frequencyHz, std::uint16_t onMs, std::uint16_t offMs, std::uint8_t volumePercent)
+	{
+		::audio_signal(activations, frequencyHz, onMs, offMs, volumePercent);
+	}
+
+	void audio_set_master_volume(std::uint8_t percent)
+	{
+		::audio_set_master_volume(percent);
 	}
 } // namespace board

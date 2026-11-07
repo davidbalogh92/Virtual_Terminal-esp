@@ -24,6 +24,7 @@ struct AppSettings
 	std::string staPassword;
 	bool dumpReceivedPools = true; ///< Minden feltöltött poolt elment hibakereséshez (/vt/dump)
 	bool showSplash = true; ///< „HOME MADE VT” indulóképernyő
+	std::uint8_t audioVolume = 70; ///< A hangjelzés hangereje (0..100)
 };
 
 /// A globális beállítás példány

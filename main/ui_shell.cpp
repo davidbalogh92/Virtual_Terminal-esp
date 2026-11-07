@@ -92,7 +92,8 @@ namespace
 UiShell::UiShell(EspVtServer &vtServer, VtRenderer &vtRenderer) :
   server(vtServer),
   renderer(vtRenderer),
-  input(vtServer, vtRenderer)
+  input(vtServer, vtRenderer),
+  aux(vtServer, vtRenderer)
 {
 }
 
@@ -422,6 +423,25 @@ void UiShell::create_settings(lv_obj_t *screen)
 	lv_obj_t *deleteAll = button(pools, "Összes mentett pool törlése", lv_color_make(0x80, 0x30, 0x30));
 	lv_obj_add_event_cb(deleteAll, on_delete_all_pools, LV_EVENT_CLICKED, this);
 
+	// -- Joystick (AUX-N) --
+	lv_obj_t *auxSection = add_section("Joystick (AUX-N)");
+	lv_obj_t *auxText = text(auxSection, "A joystick gombjainak hozzárendelése a gépek funkcióihoz. A hozzárendelést a terminál megjegyzi, és minden indításkor elküldi a gépnek.", 18, COLOUR_DIM);
+	lv_label_set_long_mode(auxText, LV_LABEL_LONG_MODE_WRAP);
+	lv_obj_set_width(auxText, lv_pct(100));
+	lv_obj_t *auxButton = button(auxSection, LV_SYMBOL_SHUFFLE " Hozzárendelések", lv_color_make(0x2E, 0x6D, 0xB4));
+	lv_obj_add_event_cb(auxButton, on_open_aux, LV_EVENT_CLICKED, this);
+
+	// -- Hang --
+	lv_obj_t *sound = add_section("Hangjelzés");
+	lv_obj_t *volumeRow = add_row(sound, "Hangerő");
+	volumeSlider = lv_slider_create(volumeRow);
+	lv_obj_set_width(volumeSlider, 300);
+	lv_slider_set_range(volumeSlider, 0, 100);
+	lv_slider_set_value(volumeSlider, pending.audioVolume, LV_ANIM_OFF);
+	lv_obj_add_event_cb(volumeSlider, on_volume, LV_EVENT_VALUE_CHANGED, this);
+	lv_obj_t *testButton = button(sound, LV_SYMBOL_VOLUME_MAX " Hangpróba", lv_color_make(0x3A, 0x41, 0x4A));
+	lv_obj_add_event_cb(testButton, on_sound_test, LV_EVENT_CLICKED, this);
+
 	// -- Hibakeresés / információ --
 	lv_obj_t *debug = add_section("Hibakeresés");
 	lv_obj_t *dumpRow = add_row(debug, "Feltöltött poolok mentése (dump)");
@@ -467,6 +487,7 @@ void UiShell::show_settings(bool show)
 	}
 	else
 	{
+		aux.close();
 		lv_obj_add_flag(settingsView, LV_OBJ_FLAG_HIDDEN);
 		lv_obj_add_flag(keyboard, LV_OBJ_FLAG_HIDDEN);
 		server.needRedraw = true;
@@ -553,6 +574,7 @@ void UiShell::refresh_pool_list()
 void UiShell::tick()
 {
 	const std::uint32_t now = lv_tick_get();
+	aux.tick();
 
 	// Ha az ISOBUS task éppen dolgozik, most kihagyjuk (nem blokkoljuk a kijelzőt)
 	std::unique_lock<std::recursive_mutex> lock(server.mutex(), std::try_to_lock);
@@ -778,6 +800,7 @@ void UiShell::on_save_restart(lv_event_t *event)
 	s.staPassword = lv_textarea_get_text(self->staPasswordArea);
 	s.dumpReceivedPools = lv_obj_has_state(self->dumpSwitch, LV_STATE_CHECKED);
 	s.showSplash = lv_obj_has_state(self->splashSwitch, LV_STATE_CHECKED);
+	s.audioVolume = static_cast<std::uint8_t>(lv_slider_get_value(self->volumeSlider));
 
 	if (!s.apPassword.empty() && (s.apPassword.size() < 8))
 	{
@@ -812,4 +835,21 @@ void UiShell::on_delete_all_pools(lv_event_t *event)
 	auto *self = static_cast<UiShell *>(lv_event_get_user_data(event));
 	self->server.storage().remove_everything();
 	self->server.poolsChangedCounter++;
+}
+
+void UiShell::on_open_aux(lv_event_t *event)
+{
+	auto *self = static_cast<UiShell *>(lv_event_get_user_data(event));
+	self->aux.open(lv_screen_active(), vt_layout::SIDEBAR_W, 0, vt_layout::SCREEN_W - vt_layout::SIDEBAR_W, vt_layout::SCREEN_H);
+}
+
+void UiShell::on_volume(lv_event_t *event)
+{
+	auto *slider = static_cast<lv_obj_t *>(lv_event_get_target(event));
+	board::audio_set_master_volume(static_cast<std::uint8_t>(lv_slider_get_value(slider)));
+}
+
+void UiShell::on_sound_test(lv_event_t *)
+{
+	board::audio_signal(2, 2000, 150, 120, 100);
 }

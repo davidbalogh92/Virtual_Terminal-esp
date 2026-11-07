@@ -8,9 +8,11 @@
 
 #include "isobus/isobus/isobus_virtual_terminal_server.hpp"
 
+#include "vt_aux.hpp"
 #include "vt_storage.hpp"
 
 #include <atomic>
+#include <map>
 #include <cstdint>
 #include <memory>
 #include <mutex>
@@ -121,6 +123,54 @@ public:
 		return versionStorage;
 	}
 
+	// ---- AUX-N (joystick) hozzárendelés – mutex alatt hívandó --------------------------
+
+	enum class AuxState : std::uint8_t
+	{
+		None, ///< Nincs hozzárendelve
+		Waiting, ///< Van hozzárendelés, de a beviteli egység nincs jelen
+		Pending, ///< Elküldve, válaszra vár
+		Ok, ///< A gép elfogadta
+		Error ///< A gép elutasította
+	};
+
+	struct AuxFunctionView
+	{
+		std::uint16_t functionId = isobus::NULL_OBJECT_ID;
+		std::uint8_t type = 0;
+		std::uint64_t inputUnitName = 0;
+		std::uint16_t inputId = isobus::NULL_OBJECT_ID;
+		WorkingSetPtr inputUnit; ///< A beviteli egység munkakészlete (ha jelen van és betöltött)
+		AuxState state = AuxState::None;
+		bool fromPreferred = false; ///< A gép kedvenc hozzárendelése (nem a kezelő választotta)
+	};
+
+	/// Munkakészletek AUX funkciókkal (gépek) / AUX bemenetekkel (joystickok)
+	std::vector<WorkingSetPtr> aux_implements() const;
+	std::vector<WorkingSetPtr> aux_input_units() const;
+	std::vector<AuxFunctionView> aux_functions(const WorkingSetPtr &implement) const;
+
+	/// A beviteli egység bemenetei (azonosító, típus)
+	std::vector<std::pair<std::uint16_t, std::uint8_t>> aux_inputs(const WorkingSetPtr &inputUnit) const;
+
+	/// Hozzárendelés a kezelő választása szerint (inputUnit == nullptr: törlés). Tárolja és elküldi.
+	void aux_assign(const WorkingSetPtr &implement, std::uint16_t functionId, const WorkingSetPtr &inputUnit, std::uint16_t inputId);
+
+	/// A kezelő választásának törlése: újra a gép kedvenc hozzárendelése érvényes
+	void aux_reset_to_preferred(const WorkingSetPtr &implement, std::uint16_t functionId);
+
+	/// Tanuló mód: a joystick gombjának megnyomására lehet kiválasztani a bemenetet
+	void aux_set_learn_mode(bool enabled);
+
+	/// A tanuló módban utoljára megnyomott bemenet (egyszer adja vissza)
+	bool aux_take_learned_input(WorkingSetPtr &inputUnit, std::uint16_t &inputId);
+
+	/// A hangjelzés hangereje (a gép Set Audio Volume parancsa, 0..100)
+	std::uint8_t commanded_audio_volume() const
+	{
+		return audioVolumePercent;
+	}
+
 	/// PC-s előnézethez / teszthez: egy már feldolgozott munkakészlet megjelenítése CAN nélkül
 	void show_offline(const WorkingSetPtr &workingSet)
 	{
@@ -162,6 +212,8 @@ public:
 	void select_working_set(std::shared_ptr<ManagedWorkingSet> workingSet) override;
 	void object_pool_deleted(std::shared_ptr<ManagedWorkingSet> workingSet) override;
 	void identify_vt() override;
+	void control_audio_signal(std::uint8_t activations, std::uint16_t frequency_hz, std::uint16_t duration_ms, std::uint16_t offTimeDuration_ms, std::shared_ptr<isobus::ControlFunction> source) override;
+	void set_audio_volume(std::uint8_t volumePercent, std::shared_ptr<isobus::ControlFunction> source) override;
 
 private:
 	struct HeldKey
@@ -189,4 +241,43 @@ private:
 	mutable std::vector<std::vector<std::uint8_t>> pendingDumpParts;
 	mutable std::uint64_t pendingDumpName = 0;
 	mutable bool pendingDump = false;
+	std::uint8_t audioVolumePercent = 100;
+
+	// ---- AUX-N ----
+	struct AuxUnitInfo
+	{
+		std::uint16_t modelCode = 0;
+		bool ready = false;
+		std::uint32_t lastMaintenance_ms = 0;
+	};
+
+	struct AuxLive
+	{
+		std::uint64_t inputUnitName = 0;
+		std::uint16_t inputId = isobus::NULL_OBJECT_ID;
+		AuxState state = AuxState::None;
+		std::uint32_t sent_ms = 0;
+	};
+
+	using AuxKey = std::pair<ManagedWorkingSet *, std::uint16_t>; ///< (gép munkakészlet, funkció)
+
+	static void aux_rx(const isobus::CANMessage &message, void *parent);
+	void aux_handle_message(const isobus::CANMessage &message, bool fromEcu);
+	void aux_tick();
+	void aux_load();
+	void aux_save();
+	bool aux_unit_present(std::uint64_t name) const;
+	WorkingSetPtr working_set_by_name(std::uint64_t name) const;
+	bool aux_desired(const WorkingSetPtr &implement, std::uint16_t functionId, std::uint64_t &inputUnitName, std::uint16_t &inputId, bool &fromPreferred, bool &explicitRemove) const;
+	void aux_send(const WorkingSetPtr &implement, std::uint16_t functionId, std::uint8_t functionType, std::uint64_t inputUnitName, std::uint16_t inputId, bool storeAsPreferred);
+
+	std::vector<vt_aux::Assignment> auxAssignments; ///< A kezelő választásai (tárolva: /vt/aux.bin)
+	std::map<std::uint64_t, std::vector<vt_aux::PreferredDevice>> auxPreferred; ///< Gép NAME -> kedvenc hozzárendelés
+	std::map<std::uint64_t, AuxUnitInfo> auxUnits; ///< Beviteli egységek (Maintenance üzenet alapján)
+	std::map<AuxKey, AuxLive> auxLive; ///< Amit a gépnek elküldtünk
+	bool auxLearnMode = false;
+	bool auxLearned = false;
+	std::uint64_t auxLearnedUnit = 0;
+	std::uint16_t auxLearnedInput = isobus::NULL_OBJECT_ID;
+	std::uint32_t auxLastTick_ms = 0;
 };

@@ -1904,6 +1904,20 @@ void VtRenderer::render_working_set_icon(lv_obj_t *parent, const WorkingSetPtr &
 	{
 		return;
 	}
+	render_designator(parent, workingSet, object->get_id(), boxSize);
+}
+
+void VtRenderer::render_designator(lv_obj_t *parent, const WorkingSetPtr &workingSet, std::uint16_t objectId, int boxSize)
+{
+	if ((nullptr == workingSet) || !server.is_ready(workingSet))
+	{
+		return;
+	}
+	auto object = workingSet->get_object_by_id(objectId);
+	if (nullptr == object)
+	{
+		return;
+	}
 
 	Context ctx;
 	ctx.workingSet = workingSet;

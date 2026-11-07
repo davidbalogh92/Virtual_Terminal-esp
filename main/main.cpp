@@ -13,6 +13,7 @@
 #include "vt_storage.hpp"
 
 #include "esp_heap_caps.h"
+#include "audio_esp.h"
 #include "heap_diag_esp.h"
 #include "esp_ota_ops.h"
 #include "lvgl.h"
@@ -145,6 +146,9 @@ extern "C" void app_main()
 	}
 	start_network(settings);
 	net_wait_init_done(10000);
+	// Hangjelzés (a codec DMA puffere is belső RAM, ezért az ISOBUS előtt)
+	audio_init();
+	board::audio_set_master_volume(settings.audioVolume);
 	EspVtServer *server = isobus_task::start(storage, settings);
 
 	static VtRenderer renderer(*server);

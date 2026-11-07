@@ -8,11 +8,15 @@ idf_component_register(
     heap_diag_esp.c
     isobus_task.cpp
     net_esp.c
+    ui_aux.cpp
     ui_input.cpp
     ui_shell.cpp
     vt_fonts.cpp
     vt_renderer.cpp
     vt_server.cpp
+    vt_server_aux.cpp
+    vt_aux.cpp
+    audio_esp.c
     vt_storage.cpp
     vt_text.cpp
   INCLUDE_DIRS "."

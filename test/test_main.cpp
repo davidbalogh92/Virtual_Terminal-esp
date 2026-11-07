@@ -1,4 +1,5 @@
 // Egyszerű, függőség nélküli tesztfuttató (CI-ben és PC-n is fut)
+#include "vt_aux.hpp"
 #include "vt_storage.hpp"
 #include "vt_text.hpp"
 
@@ -163,6 +164,101 @@ static void test_storage()
 	CHECK(storage.list_all().empty());
 }
 
+static void test_aux()
+{
+	using namespace vt_aux;
+	// típusok
+	CHECK(types_compatible(2, 2));
+	CHECK(types_compatible(0, 2));
+	CHECK(types_compatible(2, 0));
+	CHECK(!types_compatible(2, 3));
+	CHECK(!types_compatible(1, 4));
+	CHECK(!types_compatible(31, 31));
+
+	// hozzárendelési parancs
+	const std::uint64_t name = 0xA00C80000001A5E1ull;
+	auto cmd = assignment_command(name, true, 2, 0x1234, 0x5678);
+	CHECK_EQ(cmd[0], 0x24);
+	CHECK_EQ(cmd[1], 0xE1);
+	CHECK_EQ(cmd[8], 0xA0);
+	CHECK_EQ(cmd[9], 0x02); // tárolja kedvencként, nyomógomb
+	CHECK_EQ(cmd[10], 0x34);
+	CHECK_EQ(cmd[11], 0x12);
+	CHECK_EQ(cmd[12], 0x78);
+	CHECK_EQ(cmd[13], 0x56);
+	CHECK_EQ(cmd[14], 0xFF);
+	CHECK_EQ(cmd[15], 0xFF);
+	cmd = assignment_command(name, false, 2, NULL_ID, 0x5678);
+	CHECK_EQ(cmd[9], 0x9F); // törlés, ne tárolja
+	CHECK_EQ(cmd[10], 0xFF);
+	CHECK_EQ(cmd[11], 0xFF);
+
+	// Preferred Assignment: 2 egység (1 + 2 pár), kitöltve 8 bájt határra
+	std::vector<std::uint8_t> pref = { 0x22, 2 };
+	for (int i = 0; i < 8; i++)
+	{
+		pref.push_back(static_cast<std::uint8_t>(name >> (8 * i)));
+	}
+	pref.insert(pref.end(), { 0x10, 0x00, 1, 0x01, 0x70, 0x02, 0x50 });
+	for (int i = 0; i < 8; i++)
+	{
+		pref.push_back(static_cast<std::uint8_t>(i));
+	}
+	pref.insert(pref.end(), { 0x20, 0x00, 2, 0x03, 0x70, 0x04, 0x50, 0x05, 0x70, 0x06, 0x50 });
+	while (0 != (pref.size() % 8))
+	{
+		pref.push_back(0xFF);
+	}
+	std::vector<PreferredDevice> devices;
+	CHECK(parse_preferred_assignment(pref.data(), pref.size(), devices));
+	CHECK_EQ(devices.size(), 2u);
+	if (2 == devices.size())
+	{
+		CHECK_EQ(devices[0].name, name);
+		CHECK_EQ(devices[0].modelCode, 0x0010);
+		CHECK_EQ(devices[0].functionToInput.size(), 1u);
+		CHECK_EQ(devices[0].functionToInput[0].first, 0x7001);
+		CHECK_EQ(devices[0].functionToInput[0].second, 0x5002);
+		CHECK_EQ(devices[1].functionToInput.size(), 2u);
+		CHECK_EQ(devices[1].functionToInput[1].first, 0x7005);
+		CHECK_EQ(devices[1].functionToInput[1].second, 0x5006);
+	}
+	CHECK(!parse_preferred_assignment(pref.data(), 20, devices)); // csonka
+	CHECK(devices.empty());
+	const std::uint8_t empty[] = { 0x22, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
+	CHECK(parse_preferred_assignment(empty, sizeof(empty), devices));
+	CHECK(devices.empty());
+	CHECK(!parse_preferred_assignment(cmd.data(), cmd.size(), devices)); // nem 0x22
+
+	// tárolás
+	std::vector<Assignment> list = { { 1, 0x7001, name, 0x10, 0x5002 }, { 2, 0x7003, name, 0x10, NULL_ID } };
+	std::vector<Assignment> back;
+	CHECK(deserialize(serialize(list), back));
+	CHECK(back == list);
+	CHECK(deserialize(serialize({}), back));
+	CHECK(back.empty());
+	auto broken = serialize(list);
+	broken.pop_back();
+	CHECK(!deserialize(broken, back));
+	CHECK(!deserialize({ 1, 2, 3 }, back));
+}
+
+static void test_storage_files()
+{
+	char directory[] = "/tmp/vt_files_XXXXXX";
+	CHECK(nullptr != mkdtemp(directory));
+	VtStorage storage(directory);
+	CHECK(storage.read_file("aux.bin").empty());
+	const std::vector<std::uint8_t> data = { 1, 2, 3, 4, 5 };
+	CHECK(storage.write_file("aux.bin", data));
+	CHECK(storage.read_file("aux.bin") == data);
+	CHECK(storage.write_file("aux.bin", { 9 }));
+	CHECK(storage.read_file("aux.bin") == std::vector<std::uint8_t>{ 9 });
+	CHECK(storage.list_all().empty()); // nem pool
+	unlink((std::string(directory) + "/aux.bin").c_str());
+	rmdir(directory);
+}
+
 int main()
 {
 	test_charset();
@@ -171,6 +267,8 @@ int main()
 	test_font_sizes();
 	test_hex();
 	test_storage();
+	test_aux();
+	test_storage_files();
 	std::printf("%d ellenőrzés, %d hiba\n", checks, failures);
 	return (0 == failures) ? EXIT_SUCCESS : EXIT_FAILURE;
 }

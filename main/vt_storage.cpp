@@ -228,3 +228,43 @@ bool VtStorage::write_dump(std::uint64_t clientName, const std::vector<std::vect
 	VT_LOGI(TAG, "Feltöltött pool elmentve hibakereséshez: %s (%u bájt)", path.c_str(), static_cast<unsigned>(total));
 	return ok;
 }
+
+std::vector<std::uint8_t> VtStorage::read_file(const std::string &name) const
+{
+	std::vector<std::uint8_t> data;
+	FILE *file = std::fopen((rootDirectory + "/" + name).c_str(), "rb");
+	if (nullptr == file)
+	{
+		return data;
+	}
+	std::uint8_t buffer[512];
+	std::size_t count = 0;
+	while ((count = std::fread(buffer, 1, sizeof(buffer), file)) > 0)
+	{
+		data.insert(data.end(), buffer, buffer + count);
+	}
+	std::fclose(file);
+	return data;
+}
+
+bool VtStorage::write_file(const std::string &name, const std::vector<std::uint8_t> &data)
+{
+	// Előbb ideiglenes fájlba, utána átnevezés: áramszünetnél se sérüljön a régi
+	const std::string path = rootDirectory + "/" + name;
+	const std::string temporary = path + ".tmp";
+	FILE *file = std::fopen(temporary.c_str(), "wb");
+	if (nullptr == file)
+	{
+		VT_LOGE(TAG, "Nem írható: %s", temporary.c_str());
+		return false;
+	}
+	const bool written = data.empty() || (data.size() == std::fwrite(data.data(), 1, data.size(), file));
+	const bool closed = (0 == std::fclose(file));
+	if (!written || !closed)
+	{
+		unlink(temporary.c_str());
+		return false;
+	}
+	unlink(path.c_str());
+	return 0 == std::rename(temporary.c_str(), path.c_str());
+}

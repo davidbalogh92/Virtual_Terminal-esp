@@ -33,4 +33,11 @@ namespace board
 	std::string firmware_version();
 
 	void restart();
+
+	/// Hangjelzés (VT Control Audio Signal): activations db sípolás, 0 = a futó leállítása.
+	/// A hangerő a gép által kért (0..100) és a terminál beállított hangerejének szorzata.
+	void audio_signal(std::uint8_t activations, std::uint16_t frequencyHz, std::uint16_t onMs, std::uint16_t offMs, std::uint8_t volumePercent);
+
+	/// A terminál hangereje (beállítások, 0..100)
+	void audio_set_master_volume(std::uint8_t percent);
 } // namespace board

@@ -38,10 +38,13 @@ add_executable(vt_preview
   host_stubs.cpp
   ${MAIN_DIR}/ui_shell.cpp
   ${MAIN_DIR}/ui_input.cpp
+  ${MAIN_DIR}/ui_aux.cpp
   ${MAIN_DIR}/vt_text.cpp
   ${MAIN_DIR}/vt_fonts.cpp
   ${MAIN_DIR}/vt_storage.cpp
   ${MAIN_DIR}/vt_server.cpp
+  ${MAIN_DIR}/vt_server_aux.cpp
+  ${MAIN_DIR}/vt_aux.cpp
   ${MAIN_DIR}/vt_renderer.cpp)
 target_include_directories(vt_preview PRIVATE ${MAIN_DIR})
 target_compile_definitions(vt_preview PRIVATE FONT_DIR="${MAIN_DIR}/fonts")

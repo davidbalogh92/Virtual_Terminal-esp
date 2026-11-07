@@ -5,6 +5,7 @@
 #include "vt_layout.hpp"
 #include "vt_log.hpp"
 
+#include "isobus/isobus/can_network_manager.hpp"
 #include "isobus/utility/system_timing.hpp"
 
 #include <algorithm>
@@ -33,6 +34,10 @@ void EspVtServer::start()
 	languageCommandInterface.set_country_code(config.country);
 	languageCommandInterface.set_commanded_decimal_symbol(('.' == decimal_symbol()) ? isobus::LanguageCommandInterface::DecimalSymbols::Point : isobus::LanguageCommandInterface::DecimalSymbols::Comma);
 	languageCommandInterface.initialize();
+
+	// AUX-N: Maintenance, Preferred Assignment, hozzárendelés válaszok, tanuló módú állapotüzenetek
+	isobus::CANNetworkManager::CANNetwork.add_any_control_function_parameter_group_number_callback(static_cast<std::uint32_t>(isobus::CANLibParameterGroupNumber::ECUtoVirtualTerminal), aux_rx, this);
+	aux_load();
 	VT_LOGI(TAG, "VT szerver elindult (verzió %u, nyelv %s)", static_cast<unsigned>(get_vt_version_byte(config.version)), config.language.c_str());
 }
 
@@ -50,6 +55,7 @@ void EspVtServer::mark_changed()
 void EspVtServer::tick()
 {
 	update();
+	aux_tick();
 
 	// Memória napló feltöltés közben (5 mp-enként), hogy látszódjon, mi fogyasztja a belső RAM-ot
 	static std::uint32_t lastMemoryLog = 0;
@@ -828,4 +834,15 @@ void EspVtServer::object_pool_deleted(std::shared_ptr<ManagedWorkingSet> working
 void EspVtServer::identify_vt()
 {
 	identifyRequested = true;
+}
+
+void EspVtServer::control_audio_signal(std::uint8_t activations, std::uint16_t frequency_hz, std::uint16_t duration_ms, std::uint16_t offTimeDuration_ms, std::shared_ptr<isobus::ControlFunction>)
+{
+	// Nem hív LVGL-t: a hangot a board réteg saját taskja szólaltatja meg
+	board::audio_signal(activations, frequency_hz, duration_ms, offTimeDuration_ms, audioVolumePercent);
+}
+
+void EspVtServer::set_audio_volume(std::uint8_t volumePercent, std::shared_ptr<isobus::ControlFunction>)
+{
+	audioVolumePercent = volumePercent;
 }

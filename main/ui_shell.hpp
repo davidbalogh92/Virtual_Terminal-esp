@@ -5,6 +5,7 @@
 #include "lvgl.h"
 
 #include "app_settings.hpp"
+#include "ui_aux.hpp"
 #include "ui_input.hpp"
 #include "vt_renderer.hpp"
 #include "vt_server.hpp"
@@ -50,10 +51,14 @@ private:
 	static void on_restart(lv_event_t *event);
 	static void on_delete_pool(lv_event_t *event);
 	static void on_delete_all_pools(lv_event_t *event);
+	static void on_open_aux(lv_event_t *event);
+	static void on_volume(lv_event_t *event);
+	static void on_sound_test(lv_event_t *event);
 
 	EspVtServer &server;
 	VtRenderer &renderer;
 	UiInput input;
+	UiAux aux;
 	AppSettings pending; ///< A beállítások oldalon szerkesztett példány
 
 	// Oldalsáv
@@ -83,6 +88,7 @@ private:
 	lv_obj_t *staPasswordArea = nullptr;
 	lv_obj_t *dumpSwitch = nullptr;
 	lv_obj_t *splashSwitch = nullptr;
+	lv_obj_t *volumeSlider = nullptr;
 	lv_obj_t *infoLabel = nullptr;
 	lv_obj_t *poolList = nullptr;
 

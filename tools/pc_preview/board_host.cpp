@@ -44,4 +44,12 @@ namespace board
 	{
 		std::exit(0);
 	}
+
+	void audio_signal(std::uint8_t, std::uint16_t, std::uint16_t, std::uint16_t, std::uint8_t)
+	{
+	}
+
+	void audio_set_master_volume(std::uint8_t)
+	{
+	}
 } // namespace board

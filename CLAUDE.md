@@ -33,6 +33,16 @@ A kommunikáció és a kódkommentek magyarul.
 - Fontok: Tiny TTF (DejaVu Sans / Sans Mono), méret a VT karaktercella alapján, fix szélességnél betűköz
   igazítással. Szimbólumok (LV_SYMBOL_*) a Montserrat fallback-ből jönnek.
 
+## AUX-N (joystick) és hang
+
+- `vt_server_aux.cpp`: saját CAN figyelő (ECU→VT PGN, bármely CF): Maintenance (0x23), Preferred Assignment (0x22),
+  hozzárendelés válasz (0x24), tanuló módú állapot (0x26). A kezelő választása `/vt/aux.bin` (`vt_aux.cpp` formátum),
+  ha nincs, a gép kedvence. `aux_tick()` 0,5 mp-enként küldi az Auxiliary Assignment Type 2 parancsot, amint a gép
+  poolja kész és a beviteli egység jelen van. Tanuló mód = VT státusz busy 0x40. Képernyő: `ui_aux.cpp`
+  (eseménykezelőben nem töröl, a teendőt a `tick()` hajtja végre).
+- Hang: `audio_esp.c` (ES8311 a BSP-n át, 16 kHz, saját task, sorba tett parancsok, félbeszakítható).
+  A szerver `control_audio_signal` felülírása csak sorba tesz. Hangerő: gép parancs × beállítás.
+
 ## Ellenőrzés minden változtatás után
 
 1. `cmake -B test/build test && cmake --build test/build && ./test/build/vt_tests`
@@ -50,7 +60,6 @@ A kommunikáció és a kódkommentek magyarul.
 
 ## Ismert hiányok / következő lépések
 
-- AUX-N hozzárendelés (az AgIsoStack szerver ezt még nem kezeli – saját megvalósítás kell)
-- Window Mask, Key Group, Animation, Scaled Graphic, villogás, hangjelzés
+- Window Mask, Key Group, Animation, Scaled Graphic, villogás
 - Ellipszis szeletek, nem konvex sokszög kitöltés
 - Magyar ékezetes billentyűzet a szöveg bevitelhez
