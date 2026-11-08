@@ -680,7 +680,11 @@ std::vector<std::uint8_t> EspVtServer::get_supported_objects() const
 {
 	// ISO 11783-6 A.1 táblázat szerinti típusszámok. Amit a megjelenítő nem rajzol ki,
 	// azt egy helykitöltő kerettel jelzi, de a pool attól még elfogadható.
-	return { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 37, 39 };
+	// 31-33: AUX-N funkció / bemenet / jelölő (támogatott hozzárendelés), 38: kiterjesztett bemeneti
+	// attribútum, 40: objektum címke lista. Nem jelentjük: 29-30 (régi AUX-O), 34 Window Mask,
+	// 35 Key Group, 36 Graphics Context, 41-48 (külső objektumok, animáció, skálázott kép...) –
+	// a gépek ezek nélkül általában más megoldásra váltanak.
+	return { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 31, 32, 33, 37, 38, 39, 40 };
 }
 
 std::vector<std::uint8_t> EspVtServer::load_version(const std::vector<std::uint8_t> &versionLabel, isobus::NAME clientNAME)
