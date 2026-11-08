@@ -442,6 +442,31 @@ void UiShell::create_settings(lv_obj_t *screen)
 	lv_obj_t *testButton = button(sound, LV_SYMBOL_VOLUME_MAX " Hangpróba", lv_color_make(0x3A, 0x41, 0x4A));
 	lv_obj_add_event_cb(testButton, on_sound_test, LV_EVENT_CLICKED, this);
 
+	// -- SD-kártya --
+	lv_obj_t *sd = add_section("SD-kártya (napló)");
+	sdInfoLabel = text(sd, "", 18, COLOUR_DIM);
+	lv_label_set_long_mode(sdInfoLabel, LV_LABEL_LONG_MODE_WRAP);
+	lv_obj_set_width(sdInfoLabel, lv_pct(100));
+	lv_obj_t *sdLogRow = add_row(sd, "Napló mentése a kártyára");
+	sdLogSwitch = lv_switch_create(sdLogRow);
+	lv_obj_set_size(sdLogSwitch, 70, 36);
+	if (pending.sdLog)
+	{
+		lv_obj_add_state(sdLogSwitch, LV_STATE_CHECKED);
+	}
+	lv_obj_add_event_cb(sdLogSwitch, on_sd_switch, LV_EVENT_VALUE_CHANGED, this);
+	lv_obj_t *sdCanRow = add_row(sd, "CAN forgalom mentése (hibakereséshez)");
+	sdCanSwitch = lv_switch_create(sdCanRow);
+	lv_obj_set_size(sdCanSwitch, 70, 36);
+	if (pending.sdCanTrace)
+	{
+		lv_obj_add_state(sdCanSwitch, LV_STATE_CHECKED);
+	}
+	lv_obj_add_event_cb(sdCanSwitch, on_sd_switch, LV_EVENT_VALUE_CHANGED, this);
+	lv_obj_t *sdDelete = button(sd, LV_SYMBOL_TRASH " Régi naplók törlése", lv_color_make(0x80, 0x30, 0x30));
+	lv_obj_add_event_cb(sdDelete, on_sd_delete, LV_EVENT_CLICKED, this);
+	update_sd_info();
+
 	// -- Hibakeresés / információ --
 	lv_obj_t *debug = add_section("Hibakeresés");
 	lv_obj_t *dumpRow = add_row(debug, "Feltöltött poolok mentése (dump)");
@@ -801,6 +826,8 @@ void UiShell::on_save_restart(lv_event_t *event)
 	s.dumpReceivedPools = lv_obj_has_state(self->dumpSwitch, LV_STATE_CHECKED);
 	s.showSplash = lv_obj_has_state(self->splashSwitch, LV_STATE_CHECKED);
 	s.audioVolume = static_cast<std::uint8_t>(lv_slider_get_value(self->volumeSlider));
+	s.sdLog = lv_obj_has_state(self->sdLogSwitch, LV_STATE_CHECKED);
+	s.sdCanTrace = lv_obj_has_state(self->sdCanSwitch, LV_STATE_CHECKED);
 
 	if (!s.apPassword.empty() && (s.apPassword.size() < 8))
 	{
@@ -852,4 +879,44 @@ void UiShell::on_volume(lv_event_t *event)
 void UiShell::on_sound_test(lv_event_t *)
 {
 	board::audio_signal(2, 2000, 150, 120, 100);
+}
+
+void UiShell::update_sd_info()
+{
+	if (nullptr == sdInfoLabel)
+	{
+		return;
+	}
+	const auto status = board::sd_status();
+	char buffer[200];
+	if (status.mounted)
+	{
+		std::snprintf(buffer, sizeof(buffer), "Kártya: %u MB, szabad %u MB. Aktuális napló: %s\nA naplók a weboldalon (http://192.168.4.1) is letölthetők.",
+		              static_cast<unsigned>(status.totalMb), static_cast<unsigned>(status.freeMb), status.currentLog.c_str());
+	}
+	else
+	{
+		std::snprintf(buffer, sizeof(buffer), "Nincs SD-kártya. Tegyél be egy FAT32-re formázott kártyát, és indítsd újra a terminált.");
+	}
+	lv_label_set_text(sdInfoLabel, buffer);
+}
+
+void UiShell::on_sd_switch(lv_event_t *event)
+{
+	auto *self = static_cast<UiShell *>(lv_event_get_user_data(event));
+	// Azonnal érvényes (a mentés gombbal tartósan is megmarad)
+	board::sd_set_logging(lv_obj_has_state(self->sdLogSwitch, LV_STATE_CHECKED), lv_obj_has_state(self->sdCanSwitch, LV_STATE_CHECKED));
+}
+
+void UiShell::on_sd_delete(lv_event_t *event)
+{
+	auto *self = static_cast<UiShell *>(lv_event_get_user_data(event));
+	const int deleted = board::sd_delete_logs();
+	self->update_sd_info();
+	if (nullptr != self->sdInfoLabel)
+	{
+		char buffer[64];
+		std::snprintf(buffer, sizeof(buffer), "\n%d régi naplófájl törölve.", deleted);
+		lv_label_ins_text(self->sdInfoLabel, LV_LABEL_POS_LAST, buffer);
+	}
 }

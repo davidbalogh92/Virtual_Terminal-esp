@@ -52,4 +52,18 @@ namespace board
 	void audio_set_master_volume(std::uint8_t)
 	{
 	}
+
+	SdCardStatus sd_status()
+	{
+		return {};
+	}
+
+	void sd_set_logging(bool, bool)
+	{
+	}
+
+	int sd_delete_logs()
+	{
+		return 0;
+	}
 } // namespace board

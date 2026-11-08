@@ -5,6 +5,7 @@
 #include "esp_chip_info.h"
 #include "esp_heap_caps.h"
 #include "audio_esp.h"
+#include "sdlog_esp.h"
 #include "heap_diag_esp.h"
 #include "esp_system.h"
 
@@ -86,5 +87,27 @@ namespace board
 	void audio_set_master_volume(std::uint8_t percent)
 	{
 		::audio_set_master_volume(percent);
+	}
+
+	SdCardStatus sd_status()
+	{
+		sdlog_status_t raw;
+		sdlog_get_status(&raw);
+		SdCardStatus status;
+		status.mounted = raw.mounted;
+		status.totalMb = static_cast<std::uint32_t>(raw.totalBytes >> 20);
+		status.freeMb = static_cast<std::uint32_t>(raw.freeBytes >> 20);
+		status.currentLog = raw.currentLog;
+		return status;
+	}
+
+	void sd_set_logging(bool systemLog, bool canTrace)
+	{
+		sdlog_set_enabled(systemLog, canTrace);
+	}
+
+	int sd_delete_logs()
+	{
+		return sdlog_delete_all();
 	}
 } // namespace board

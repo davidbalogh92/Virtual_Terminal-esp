@@ -40,4 +40,20 @@ namespace board
 
 	/// A terminál hangereje (beállítások, 0..100)
 	void audio_set_master_volume(std::uint8_t percent);
+
+	/// SD-kártyás napló állapota
+	struct SdCardStatus
+	{
+		bool mounted = false;
+		std::uint32_t totalMb = 0;
+		std::uint32_t freeMb = 0;
+		std::string currentLog;
+	};
+	SdCardStatus sd_status();
+
+	/// Napló és CAN forgalom mentése a kártyára (azonnal érvényes)
+	void sd_set_logging(bool systemLog, bool canTrace);
+
+	/// A régi naplófájlok törlése; a törölt fájlok száma
+	int sd_delete_logs();
 } // namespace board

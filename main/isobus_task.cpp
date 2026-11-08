@@ -11,6 +11,7 @@
 #include "isobus/isobus/can_stack_logger.hpp"
 
 #include "esp_heap_caps.h"
+#include "sdlog_esp.h"
 #include "esp_mac.h"
 #include "esp_pthread.h"
 #include "freertos/FreeRTOS.h"
@@ -147,6 +148,13 @@ namespace isobus_task
 		{
 			VT_LOGE(TAG, "A CAN interfész nem indult el (TWAI)");
 		}
+		// CAN forgalom az SD-kártyára (ha a beállításokban be van kapcsolva; különben azonnal visszatér)
+		isobus::CANHardwareInterface::get_can_frame_received_event_dispatcher().add_listener([](const isobus::CANMessageFrame &frame) {
+			sdlog_can_frame(false, frame.identifier, frame.isExtendedFrame, frame.data, frame.dataLength);
+		});
+		isobus::CANHardwareInterface::get_can_frame_transmitted_event_dispatcher().add_listener([](const isobus::CANMessageFrame &frame) {
+			sdlog_can_frame(true, frame.identifier, frame.isExtendedFrame, frame.data, frame.dataLength);
+		});
 
 		isobus::NAME name(0);
 		name.set_arbitrary_address_capable(true);

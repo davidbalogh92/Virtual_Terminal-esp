@@ -25,6 +25,8 @@ struct AppSettings
 	bool dumpReceivedPools = true; ///< Minden feltöltött poolt elment hibakereséshez (/vt/dump)
 	bool showSplash = true; ///< „HOME MADE VT” indulóképernyő
 	std::uint8_t audioVolume = 70; ///< A hangjelzés hangereje (0..100)
+	bool sdLog = true; ///< Napló mentése SD-kártyára
+	bool sdCanTrace = false; ///< CAN forgalom mentése SD-kártyára (hibakereséshez)
 };
 
 /// A globális beállítás példány

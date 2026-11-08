@@ -54,6 +54,9 @@ private:
 	static void on_open_aux(lv_event_t *event);
 	static void on_volume(lv_event_t *event);
 	static void on_sound_test(lv_event_t *event);
+	static void on_sd_switch(lv_event_t *event);
+	static void on_sd_delete(lv_event_t *event);
+	void update_sd_info();
 
 	EspVtServer &server;
 	VtRenderer &renderer;
@@ -89,6 +92,9 @@ private:
 	lv_obj_t *dumpSwitch = nullptr;
 	lv_obj_t *splashSwitch = nullptr;
 	lv_obj_t *volumeSlider = nullptr;
+	lv_obj_t *sdInfoLabel = nullptr;
+	lv_obj_t *sdLogSwitch = nullptr;
+	lv_obj_t *sdCanSwitch = nullptr;
 	lv_obj_t *infoLabel = nullptr;
 	lv_obj_t *poolList = nullptr;
 

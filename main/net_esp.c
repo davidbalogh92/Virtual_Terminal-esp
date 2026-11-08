@@ -1,5 +1,6 @@
 /* Wi-Fi + webszerver (OTA, pool letöltés) – lásd net.h */
 #include "net.h"
+#include "sdlog_esp.h"
 
 #include <dirent.h>
 #include <stdio.h>
@@ -55,7 +56,7 @@ static const char PAGE_OTA[] =
   "x.onload=function(){document.getElementById('msg').textContent=x.responseText};"
   "x.onerror=function(){document.getElementById('msg').textContent='Hiba a feltöltésnél'};x.send(f)}</script>";
 
-static esp_err_t send_pool_list(httpd_req_t *req, const char *directory, const char *prefix)
+static esp_err_t send_file_list(httpd_req_t *req, const char *directory, const char *prefix, const char *url)
 {
 	DIR *dir = opendir(directory);
 	if (dir == NULL)
@@ -81,11 +82,11 @@ static esp_err_t send_pool_list(httpd_req_t *req, const char *directory, const c
 		{
 			char nested[300];
 			snprintf(nested, sizeof(nested), "%s%s/", prefix, entry->d_name);
-			send_pool_list(req, path, nested);
+			send_file_list(req, path, nested, url);
 			continue;
 		}
-		snprintf(line, sizeof(line), "<tr><td><a href='/pool?f=%s%s'>%s%s</a></td><td>%ld bájt</td></tr>",
-		         prefix, entry->d_name, prefix, entry->d_name, (long)st.st_size);
+		snprintf(line, sizeof(line), "<tr><td><a href='%s?f=%s%s'>%s%s</a></td><td>%ld bájt</td></tr>",
+		         url, prefix, entry->d_name, prefix, entry->d_name, (long)st.st_size);
 		httpd_resp_sendstr_chunk(req, line);
 	}
 	closedir(dir);
@@ -102,12 +103,39 @@ static esp_err_t handle_root(httpd_req_t *req)
 	httpd_resp_sendstr_chunk(req, PAGE_OTA);
 	httpd_resp_sendstr_chunk(req, "<h2>Mentett és feltöltött object poolok</h2>"
 	                              "<p>dump/ = a gépek által legutóbb feltöltött pool (hibakereséshez, PC-s előnézethez)</p><table>");
-	send_pool_list(req, s_config.storage_root, "");
-	httpd_resp_sendstr_chunk(req, "</table></body></html>");
+	send_file_list(req, s_config.storage_root, "", "/pool");
+	httpd_resp_sendstr_chunk(req, "</table>");
+	sdlog_status_t sd;
+	sdlog_get_status(&sd);
+	if (sd.mounted)
+	{
+		snprintf(buffer, sizeof(buffer), "<h2>Naplók (SD-kártya)</h2><p>Szabad hely: %llu MB, aktuális napló: %s</p><table>",
+		         (unsigned long long)(sd.freeBytes >> 20), sd.currentLog);
+		httpd_resp_sendstr_chunk(req, buffer);
+		send_file_list(req, sdlog_directory(), "", "/log");
+		httpd_resp_sendstr_chunk(req, "</table>");
+	}
+	else
+	{
+		httpd_resp_sendstr_chunk(req, "<h2>Naplók</h2><p>Nincs SD-kártya.</p>");
+	}
+	httpd_resp_sendstr_chunk(req, "</body></html>");
 	return httpd_resp_sendstr_chunk(req, NULL);
 }
 
+static esp_err_t send_file_from(httpd_req_t *req, const char *root);
+
 static esp_err_t handle_pool_download(httpd_req_t *req)
+{
+	return send_file_from(req, s_config.storage_root);
+}
+
+static esp_err_t handle_log_download(httpd_req_t *req)
+{
+	return send_file_from(req, sdlog_directory());
+}
+
+static esp_err_t send_file_from(httpd_req_t *req, const char *root)
 {
 	char query[200] = { 0 };
 	char name[160] = { 0 };
@@ -118,13 +146,14 @@ static esp_err_t handle_pool_download(httpd_req_t *req)
 		return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Hibás kérés");
 	}
 	char path[220];
-	snprintf(path, sizeof(path), "%s/%s", s_config.storage_root, name);
+	snprintf(path, sizeof(path), "%s/%s", root, name);
 	FILE *file = fopen(path, "rb");
 	if (file == NULL)
 	{
 		return httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "Nincs ilyen fájl");
 	}
-	httpd_resp_set_type(req, "application/octet-stream");
+	const bool text = (strstr(name, ".TXT") != NULL) || (strstr(name, ".txt") != NULL);
+	httpd_resp_set_type(req, text ? "text/plain; charset=utf-8" : "application/octet-stream");
 	const char *base = strrchr(name, '/');
 	char disposition[200];
 	snprintf(disposition, sizeof(disposition), "attachment; filename=\"%s\"", base ? base + 1 : name);
@@ -247,10 +276,12 @@ static void start_http_server(void)
 	const httpd_uri_t pool = { .uri = "/pool", .method = HTTP_GET, .handler = handle_pool_download };
 	const httpd_uri_t update = { .uri = "/update", .method = HTTP_POST, .handler = handle_update };
 	const httpd_uri_t status = { .uri = "/api/status", .method = HTTP_GET, .handler = handle_status };
+	const httpd_uri_t log = { .uri = "/log", .method = HTTP_GET, .handler = handle_log_download };
 	httpd_register_uri_handler(s_server, &root);
 	httpd_register_uri_handler(s_server, &pool);
 	httpd_register_uri_handler(s_server, &update);
 	httpd_register_uri_handler(s_server, &status);
+	httpd_register_uri_handler(s_server, &log);
 	ESP_LOGI(TAG, "Webszerver fut");
 }
 

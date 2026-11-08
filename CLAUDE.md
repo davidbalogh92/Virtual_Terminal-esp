@@ -51,6 +51,14 @@ A kommunikáció és a kódkommentek magyarul.
 - Hang: `audio_esp.c` (ES8311 a BSP-n át, 16 kHz, saját task, sorba tett parancsok, félbeszakítható).
   A szerver `control_audio_signal` felülírása csak sorba tesz. Hangerő: gép parancs × beállítás.
 
+## SD-kártya
+
+- `sdlog_esp.c`: `bsp_sdcard_mount()` (/sdcard) a Wi-Fi init **után** (ugyanaz az SDMMC vezérlő: a Wi-Fi a 1-es,
+  a kártya a 0-s slot; a sikertelen csatolás csak a saját slotját bontja). ESP_LOG → `esp_log_set_vprintf` →
+  PSRAM gyűrűpuffer → 2 mp-enként `/sdcard/log/LOGnnnnn_p.TXT`; opcionálisan CAN forgalom (`CANnnnnn_p.TXT`,
+  a hardver interfész keret eseményeiből). Rotáció 2 MB, max 60 fájl / min. 64 MB szabad hely.
+  Letöltés a weboldalon (`/log?f=`).
+
 ## Ellenőrzés minden változtatás után
 
 1. `cmake -B test/build test && cmake --build test/build && ./test/build/vt_tests`

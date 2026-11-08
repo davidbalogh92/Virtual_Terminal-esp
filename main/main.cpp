@@ -14,6 +14,7 @@
 
 #include "esp_heap_caps.h"
 #include "audio_esp.h"
+#include "sdlog_esp.h"
 #include "heap_diag_esp.h"
 #include "esp_ota_ops.h"
 #include "lvgl.h"
@@ -149,6 +150,8 @@ extern "C" void app_main()
 	// Hangjelzés (a codec DMA puffere is belső RAM, ezért az ISOBUS előtt)
 	audio_init();
 	board::audio_set_master_volume(settings.audioVolume);
+	// SD-kártyás napló (a kártya ugyanazon az SDMMC vezérlőn van, mint a Wi-Fi, ezért az után)
+	sdlog_init(settings.sdLog, settings.sdCanTrace);
 	EspVtServer *server = isobus_task::start(storage, settings);
 
 	static VtRenderer renderer(*server);

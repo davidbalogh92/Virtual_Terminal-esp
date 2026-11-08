@@ -17,6 +17,7 @@ idf_component_register(
     vt_server_aux.cpp
     vt_aux.cpp
     audio_esp.c
+    sdlog_esp.c
     vt_storage.cpp
     vt_text.cpp
   INCLUDE_DIRS "."
