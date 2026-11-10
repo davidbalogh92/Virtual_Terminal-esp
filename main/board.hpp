@@ -48,6 +48,8 @@ namespace board
 		std::uint32_t totalMb = 0;
 		std::uint32_t freeMb = 0;
 		std::string currentLog;
+		bool formatting = false;
+		std::string formatMessage;
 	};
 	SdCardStatus sd_status();
 
@@ -56,4 +58,7 @@ namespace board
 
 	/// A régi naplófájlok törlése; a törölt fájlok száma
 	int sd_delete_logs();
+
+	/// A kártya FAT32-re formázása a háttérben (minden adat törlődik)
+	bool sd_format_start();
 } // namespace board

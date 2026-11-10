@@ -56,6 +56,7 @@ private:
 	static void on_sound_test(lv_event_t *event);
 	static void on_sd_switch(lv_event_t *event);
 	static void on_sd_delete(lv_event_t *event);
+	static void on_sd_format(lv_event_t *event);
 	void update_sd_info();
 
 	EspVtServer &server;
@@ -95,6 +96,9 @@ private:
 	lv_obj_t *sdInfoLabel = nullptr;
 	lv_obj_t *sdLogSwitch = nullptr;
 	lv_obj_t *sdCanSwitch = nullptr;
+	lv_obj_t *sdFormatButton = nullptr;
+	std::uint32_t sdFormatArmedMs = 0;
+	std::uint32_t lastSdInfoMs = 0;
 	lv_obj_t *infoLabel = nullptr;
 	lv_obj_t *poolList = nullptr;
 

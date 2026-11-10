@@ -66,4 +66,9 @@ namespace board
 	{
 		return 0;
 	}
+
+	bool sd_format_start()
+	{
+		return false;
+	}
 } // namespace board

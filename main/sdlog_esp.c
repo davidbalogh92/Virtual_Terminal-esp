@@ -17,7 +17,10 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#include "bsp/esp-bsp.h"
+#include "driver/sdmmc_host.h"
+#include "freertos/semphr.h"
+#include "sd_pwr_ctrl_by_on_chip_ldo.h"
+#include "sdmmc_cmd.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -29,11 +32,8 @@
 
 static const char *TAG = "sdlog";
 
-#ifndef BSP_SD_MOUNT_POINT
-#define BSP_SD_MOUNT_POINT "/sdcard"
-#endif
-
-#define LOG_DIRECTORY BSP_SD_MOUNT_POINT "/log"
+#define SD_MOUNT_POINT "/sdcard"
+#define LOG_DIRECTORY SD_MOUNT_POINT "/log"
 #define LOG_RING_SIZE (128u * 1024u)
 #define CAN_RING_SIZE (256u * 1024u)
 #define WRITE_CHUNK (16u * 1024u)
@@ -67,6 +67,11 @@ static uint32_t s_canBytes = 0;
 static char s_logName[24];
 static char s_canName[24];
 static uint8_t *s_chunk = NULL;
+static sdmmc_card_t *s_card = NULL;
+static sd_pwr_ctrl_handle_t s_power = NULL;
+static SemaphoreHandle_t s_fileLock = NULL;
+static volatile bool s_formatting = false;
+static char s_formatMessage[96];
 
 /* ---- gyűrűpuffer ------------------------------------------------------------------ */
 
@@ -200,7 +205,7 @@ static void cleanup_old_files(void)
 	{
 		uint64_t total = 0;
 		uint64_t freeBytes = 0;
-		esp_vfs_fat_info(BSP_SD_MOUNT_POINT, &total, &freeBytes);
+		esp_vfs_fat_info(SD_MOUNT_POINT, &total, &freeBytes);
 
 		DIR *dir = opendir(LOG_DIRECTORY);
 		if (NULL == dir)
@@ -300,8 +305,13 @@ static void sdlog_task(void *arg)
 	for (;;)
 	{
 		vTaskDelay(pdMS_TO_TICKS(FLUSH_INTERVAL_MS));
+		if (!s_mounted || (pdTRUE != xSemaphoreTake(s_fileLock, 0)))
+		{
+			continue;
+		}
 		if (!s_mounted)
 		{
+			xSemaphoreGive(s_fileLock);
 			continue;
 		}
 		const bool wrote = flush_ring(&s_logRing, s_logName, sizeof(s_logName), "LOG", &s_logPart, &s_logBytes) |
@@ -312,51 +322,138 @@ static void sdlog_task(void *arg)
 			cleanup_old_files();
 			lastCleanup = now;
 		}
+		xSemaphoreGive(s_fileLock);
 	}
 }
 
 /* ---- nyilvános függvények ----------------------------------------------------------- */
+
+/* A kártya csatolása a 0-s SDMMC sloton (dedikált lábak: CLK 43, CMD 44, D0-D3 39-42; tápja a chip
+ * 4-es LDO-ja – a Waveshare 04_sdmmc példa szerint). Az 1-es slot a Wi-Fi társprocesszoré.
+ * format == true: ha nem csatolható (pl. exFAT/NTFS vagy sérült), FAT32-re formázza. */
+static esp_err_t sd_mount(bool format)
+{
+	if (NULL == s_power)
+	{
+		sd_pwr_ctrl_ldo_config_t ldo = { .ldo_chan_id = 4 };
+		esp_err_t err = sd_pwr_ctrl_new_on_chip_ldo(&ldo, &s_power);
+		if (ESP_OK != err)
+		{
+			ESP_LOGE(TAG, "Az SD-kártya tápja (LDO4) nem kapcsolható be: %s", esp_err_to_name(err));
+			return err;
+		}
+	}
+	sdmmc_host_t host = SDMMC_HOST_DEFAULT();
+	host.slot = SDMMC_HOST_SLOT_0;
+	host.max_freq_khz = SDMMC_FREQ_HIGHSPEED;
+	host.pwr_ctrl_handle = s_power;
+	sdmmc_slot_config_t slot = SDMMC_SLOT_CONFIG_DEFAULT();
+	slot.width = 4;
+	slot.flags |= SDMMC_SLOT_FLAG_INTERNAL_PULLUP;
+	const esp_vfs_fat_sdmmc_mount_config_t mount = {
+		.format_if_mount_failed = format,
+		.max_files = 5,
+		.allocation_unit_size = 32 * 1024,
+	};
+	return esp_vfs_fat_sdmmc_mount(SD_MOUNT_POINT, &host, &slot, &mount, &s_card);
+}
+
+/* Csatolás után: naplókönyvtár, új fájlsorszám */
+static void start_files(void)
+{
+	mkdir(LOG_DIRECTORY, 0775);
+	s_fileIndex = next_file_index();
+	s_logPart = 0;
+	s_canPart = 0;
+	s_logBytes = 0;
+	s_canBytes = 0;
+	make_name(s_logName, sizeof(s_logName), "LOG", 0);
+	make_name(s_canName, sizeof(s_canName), "CAN", 0);
+	s_mounted = true;
+	cleanup_old_files();
+	uint64_t total = 0;
+	uint64_t freeBytes = 0;
+	esp_vfs_fat_info(SD_MOUNT_POINT, &total, &freeBytes);
+	ESP_LOGI(TAG, "SD-kártya: %llu MB, szabad %llu MB; napló: %s", (unsigned long long)(total >> 20), (unsigned long long)(freeBytes >> 20), s_logName);
+}
 
 bool sdlog_init(bool logEnabled, bool canTraceEnabled)
 {
 	s_logEnabled = logEnabled;
 	s_canEnabled = canTraceEnabled;
 
-	if (ESP_OK != bsp_sdcard_mount())
-	{
-		ESP_LOGW(TAG, "Nincs SD-kártya (vagy nem olvasható), nincs kártyás naplózás");
-		return false;
-	}
-	mkdir(LOG_DIRECTORY, 0775);
-
 	s_logRing.data = heap_caps_malloc(LOG_RING_SIZE, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
 	s_logRing.size = LOG_RING_SIZE;
 	s_canRing.data = heap_caps_malloc(CAN_RING_SIZE, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
 	s_canRing.size = CAN_RING_SIZE;
 	s_chunk = heap_caps_malloc(WRITE_CHUNK, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-	if ((NULL == s_logRing.data) || (NULL == s_canRing.data) || (NULL == s_chunk))
+	s_fileLock = xSemaphoreCreateMutex();
+	if ((NULL == s_logRing.data) || (NULL == s_canRing.data) || (NULL == s_chunk) || (NULL == s_fileLock))
 	{
 		ESP_LOGE(TAG, "Nincs memória a naplópufferhez");
 		return false;
 	}
-
-	s_fileIndex = next_file_index();
-	make_name(s_logName, sizeof(s_logName), "LOG", 0);
-	make_name(s_canName, sizeof(s_canName), "CAN", 0);
-	s_mounted = true;
-	cleanup_old_files();
-
 	if (pdPASS != xTaskCreatePinnedToCore(sdlog_task, "sdlog", 4096, NULL, 2, NULL, 0))
 	{
-		s_mounted = false;
 		return false;
 	}
 	s_originalVprintf = esp_log_set_vprintf(log_vprintf);
 
-	uint64_t total = 0;
-	uint64_t freeBytes = 0;
-	esp_vfs_fat_info(BSP_SD_MOUNT_POINT, &total, &freeBytes);
-	ESP_LOGI(TAG, "SD-kártya: %llu MB, szabad %llu MB; napló: %s", (unsigned long long)(total >> 20), (unsigned long long)(freeBytes >> 20), s_logName);
+	const esp_err_t err = sd_mount(false);
+	if (ESP_OK != err)
+	{
+		ESP_LOGW(TAG, "Nincs használható SD-kártya (%s). Ha van bent kártya, a beállításokban formázható.", esp_err_to_name(err));
+		return false;
+	}
+	start_files();
+	return true;
+}
+
+/* Formázás külön taskban (nagy kártyán másodpercekig tart, a kijelző ne álljon meg) */
+static void format_task(void *arg)
+{
+	(void)arg;
+	xSemaphoreTake(s_fileLock, portMAX_DELAY);
+	s_mounted = false;
+	esp_err_t err;
+	if (NULL != s_card)
+	{
+		ESP_LOGW(TAG, "SD-kártya formázása...");
+		err = esp_vfs_fat_sdcard_format(SD_MOUNT_POINT, s_card);
+	}
+	else
+	{
+		ESP_LOGW(TAG, "SD-kártya formázása (csatolás formázással)...");
+		err = sd_mount(true);
+	}
+	if (ESP_OK == err)
+	{
+		start_files();
+		snprintf(s_formatMessage, sizeof(s_formatMessage), "A formázás kész.");
+	}
+	else
+	{
+		snprintf(s_formatMessage, sizeof(s_formatMessage), "A formázás nem sikerült (%s). Van kártya a foglalatban?", esp_err_to_name(err));
+		ESP_LOGE(TAG, "%s", s_formatMessage);
+	}
+	xSemaphoreGive(s_fileLock);
+	s_formatting = false;
+	vTaskDelete(NULL);
+}
+
+bool sdlog_format_start(void)
+{
+	if (s_formatting || (NULL == s_fileLock))
+	{
+		return false;
+	}
+	s_formatting = true;
+	s_formatMessage[0] = '\0';
+	if (pdPASS != xTaskCreatePinnedToCore(format_task, "sdformat", 6144, NULL, 3, NULL, 0))
+	{
+		s_formatting = false;
+		return false;
+	}
 	return true;
 }
 
@@ -373,9 +470,11 @@ void sdlog_get_status(sdlog_status_t *status)
 	status->logEnabled = s_logEnabled;
 	status->canEnabled = s_canEnabled;
 	status->dropped = s_logRing.dropped + s_canRing.dropped;
+	status->formatting = s_formatting;
+	strncpy(status->formatMessage, s_formatMessage, sizeof(status->formatMessage) - 1);
 	if (s_mounted)
 	{
-		esp_vfs_fat_info(BSP_SD_MOUNT_POINT, &status->totalBytes, &status->freeBytes);
+		esp_vfs_fat_info(SD_MOUNT_POINT, &status->totalBytes, &status->freeBytes);
 		strncpy(status->currentLog, s_logName, sizeof(status->currentLog) - 1);
 	}
 }

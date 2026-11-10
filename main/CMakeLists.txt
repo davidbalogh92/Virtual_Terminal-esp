@@ -36,6 +36,7 @@ idf_component_register(
     esp_timer
     esp_wifi
     esp_driver_sdmmc
+    sdmmc
     fatfs
     nvs_flash
     wear_levelling)

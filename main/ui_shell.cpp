@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 #include <mutex>
 #include <string>
 
@@ -465,6 +466,8 @@ void UiShell::create_settings(lv_obj_t *screen)
 	lv_obj_add_event_cb(sdCanSwitch, on_sd_switch, LV_EVENT_VALUE_CHANGED, this);
 	lv_obj_t *sdDelete = button(sd, LV_SYMBOL_TRASH " Régi naplók törlése", lv_color_make(0x80, 0x30, 0x30));
 	lv_obj_add_event_cb(sdDelete, on_sd_delete, LV_EVENT_CLICKED, this);
+	sdFormatButton = button(sd, LV_SYMBOL_SD_CARD " Kártya formázása (FAT32)", lv_color_make(0x80, 0x30, 0x30));
+	lv_obj_add_event_cb(sdFormatButton, on_sd_format, LV_EVENT_CLICKED, this);
 	update_sd_info();
 
 	// -- Hibakeresés / információ --
@@ -606,6 +609,16 @@ void UiShell::tick()
 {
 	const std::uint32_t now = lv_tick_get();
 	aux.tick();
+	if (settingsVisible && ((now - lastSdInfoMs) >= 1000u))
+	{
+		lastSdInfoMs = now;
+		update_sd_info();
+		if ((0 != sdFormatArmedMs) && ((now - sdFormatArmedMs) > 5000u) && (nullptr != sdFormatButton))
+		{
+			sdFormatArmedMs = 0;
+			lv_label_set_text(lv_obj_get_child(sdFormatButton, 0), LV_SYMBOL_SD_CARD " Kártya formázása (FAT32)");
+		}
+	}
 
 	// Ha az ISOBUS task éppen dolgozik, most kihagyjuk (nem blokkoljuk a kijelzőt)
 	std::unique_lock<std::recursive_mutex> lock(server.mutex(), std::try_to_lock);
@@ -894,15 +907,25 @@ void UiShell::update_sd_info()
 		return;
 	}
 	const auto status = board::sd_status();
-	char buffer[200];
-	if (status.mounted)
+	char buffer[260];
+	if (status.formatting)
+	{
+		std::snprintf(buffer, sizeof(buffer), "Formázás folyamatban... (nagy kártyán fél percig is tarthat)");
+	}
+	else if (status.mounted)
 	{
 		std::snprintf(buffer, sizeof(buffer), "Kártya: %u MB, szabad %u MB. Aktuális napló: %s\nA naplók a weboldalon (http://192.168.4.1) is letölthetők.",
 		              static_cast<unsigned>(status.totalMb), static_cast<unsigned>(status.freeMb), status.currentLog.c_str());
 	}
 	else
 	{
-		std::snprintf(buffer, sizeof(buffer), "Nincs SD-kártya. Tegyél be egy FAT32-re formázott kártyát, és indítsd újra a terminált.");
+		std::snprintf(buffer, sizeof(buffer),
+		              "Nincs használható SD-kártya. Ha van bent kártya, de nem FAT32 (pl. exFAT), a \"Kártya formázása\" gombbal előkészíthető. Kártyát csak kikapcsolt állapotban tegyél be.");
+	}
+	if (!status.formatting && !status.formatMessage.empty())
+	{
+		std::strncat(buffer, "\n", sizeof(buffer) - std::strlen(buffer) - 1);
+		std::strncat(buffer, status.formatMessage.c_str(), sizeof(buffer) - std::strlen(buffer) - 1);
 	}
 	lv_label_set_text(sdInfoLabel, buffer);
 }
@@ -925,4 +948,22 @@ void UiShell::on_sd_delete(lv_event_t *event)
 		std::snprintf(buffer, sizeof(buffer), "\n%d régi naplófájl törölve.", deleted);
 		lv_label_ins_text(self->sdInfoLabel, LV_LABEL_POS_LAST, buffer);
 	}
+}
+
+void UiShell::on_sd_format(lv_event_t *event)
+{
+	// Két érintés kell (5 mp-en belül): minden adat törlődik a kártyáról
+	auto *self = static_cast<UiShell *>(lv_event_get_user_data(event));
+	const std::uint32_t now = lv_tick_get();
+	lv_obj_t *label = lv_obj_get_child(self->sdFormatButton, 0);
+	if ((0 == self->sdFormatArmedMs) || ((now - self->sdFormatArmedMs) > 5000u))
+	{
+		self->sdFormatArmedMs = (0 == now) ? 1 : now;
+		lv_label_set_text(label, LV_SYMBOL_WARNING " Biztos? Minden adat törlődik! Érintsd meg újra");
+		return;
+	}
+	self->sdFormatArmedMs = 0;
+	lv_label_set_text(label, LV_SYMBOL_SD_CARD " Kártya formázása (FAT32)");
+	board::sd_format_start();
+	self->update_sd_info();
 }

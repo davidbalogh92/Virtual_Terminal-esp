@@ -53,8 +53,10 @@ A kommunikáció és a kódkommentek magyarul.
 
 ## SD-kártya
 
-- `sdlog_esp.c`: `bsp_sdcard_mount()` (/sdcard) a Wi-Fi init **után** (ugyanaz az SDMMC vezérlő: a Wi-Fi a 1-es,
-  a kártya a 0-s slot; a sikertelen csatolás csak a saját slotját bontja). ESP_LOG → `esp_log_set_vprintf` →
+- `sdlog_esp.c`: saját csatolás (`sd_mount`, nem a BSP-é): 0-s SDMMC slot (CLK 43, CMD 44, D0-D3 39-42), táp
+  a chip 4-es LDO-ja; a Wi-Fi init **után** (az 1-es slot a Wi-Fi-é; a sikertelen csatolás csak a saját slotját
+  bontja). Formázás (`sdlog_format_start`, külön taskban, FAT32) a beállításokból, dupla érintéssel.
+  ESP_LOG → `esp_log_set_vprintf` →
   PSRAM gyűrűpuffer → 2 mp-enként `/sdcard/log/LOGnnnnn_p.TXT`; opcionálisan CAN forgalom (`CANnnnnn_p.TXT`,
   a hardver interfész keret eseményeiből). Rotáció 2 MB, max 60 fájl / min. 64 MB szabad hely.
   Letöltés a weboldalon (`/log?f=`).

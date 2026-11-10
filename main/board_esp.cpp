@@ -98,6 +98,8 @@ namespace board
 		status.totalMb = static_cast<std::uint32_t>(raw.totalBytes >> 20);
 		status.freeMb = static_cast<std::uint32_t>(raw.freeBytes >> 20);
 		status.currentLog = raw.currentLog;
+		status.formatting = raw.formatting;
+		status.formatMessage = raw.formatMessage;
 		return status;
 	}
 
@@ -109,5 +111,10 @@ namespace board
 	int sd_delete_logs()
 	{
 		return sdlog_delete_all();
+	}
+
+	bool sd_format_start()
+	{
+		return sdlog_format_start();
 	}
 } // namespace board

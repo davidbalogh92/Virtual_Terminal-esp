@@ -17,6 +17,8 @@ typedef struct
 	uint64_t freeBytes;
 	uint32_t dropped; ///< Eldobott bájtok (tele volt a puffer)
 	char currentLog[24];
+	bool formatting; ///< Formázás folyamatban
+	char formatMessage[96]; ///< Az utolsó formázás eredménye
 } sdlog_status_t;
 
 /// A kártya csatolása és a naplózás indítása; false, ha nincs kártya
@@ -30,6 +32,9 @@ void sdlog_can_frame(bool transmitted, uint32_t identifier, bool extended, const
 
 /// A naplófájlok könyvtára a kártyán ("/sdcard/log")
 const char *sdlog_directory(void);
+
+/// A kártya FAT32-re formázása a háttérben (minden adat törlődik); false, ha nem indítható
+bool sdlog_format_start(void);
 
 /// A régi naplófájlok törlése (az aktuális indításé marad); a törölt fájlok száma
 int sdlog_delete_all(void);
