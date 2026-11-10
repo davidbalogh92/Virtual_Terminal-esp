@@ -491,6 +491,12 @@ void UiShell::create_settings(lv_obj_t *screen)
 	lv_obj_t *restart = button(buttons, "Újraindítás", lv_color_make(0x45, 0x4f, 0x5a));
 	lv_obj_add_event_cb(restart, on_restart, LV_EVENT_CLICKED, this);
 
+	// -- Készítők --
+	lv_obj_t *credits = text(settingsView, "HOME MADE VT  ·  Készítette: Balogh Dávid & Claude", 18, COLOUR_DIM);
+	lv_obj_set_width(credits, lv_pct(100));
+	lv_obj_set_style_text_align(credits, LV_TEXT_ALIGN_CENTER, 0);
+	lv_obj_set_style_pad_ver(credits, 12, 0);
+
 	// Billentyűzet a szövegmezőkhöz (a képernyő alján, csak szerkesztéskor)
 	keyboard = lv_keyboard_create(lv_layer_top());
 	lv_obj_set_size(keyboard, vt_layout::SCREEN_W - vt_layout::SIDEBAR_W, 280);

@@ -117,6 +117,12 @@ namespace
 		lv_obj_set_style_text_font(version, vt_fonts::ui(16), 0);
 		lv_obj_set_style_text_color(version, lv_color_hex(0x7D8590), 0);
 		lv_obj_align(version, LV_ALIGN_BOTTOM_MID, 0, -14);
+
+		lv_obj_t *credits = lv_label_create(root);
+		lv_label_set_text(credits, "Készítette: Balogh Dávid & Claude");
+		lv_obj_set_style_text_font(credits, vt_fonts::ui(20), 0);
+		lv_obj_set_style_text_color(credits, lv_color_hex(0xB8BEC6), 0);
+		lv_obj_align(credits, LV_ALIGN_BOTTOM_MID, 0, -37);
 		return root;
 	}
 } // namespace
