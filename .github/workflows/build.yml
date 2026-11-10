@@ -25,6 +25,15 @@ jobs:
       matrix:
         rev: [ rev3, rev1 ]
     steps:
+      # Az új futtató képeken kevés a szabad hely az ESP-IDF konténernek és a buildnek
+      # ("No space left on device"): a nem használt eszközök törlése
+      - name: Hely felszabadítása a futtatón
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/local/.ghcup /usr/share/swift || true
+          sudo docker image prune --all --force || true
+          df -h /
+
       - uses: actions/checkout@v4
         with:
           submodules: recursive
