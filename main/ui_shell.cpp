@@ -284,7 +284,7 @@ void UiShell::refresh_status()
 	std::snprintf(buffer,
 	              sizeof(buffer),
 	              "Várakozás ISOBUS gépre...\n\nCAN: %s   cím: %s   buszterhelés: %.0f%%\nVT%u, verzió %u\n%s",
-	              can.canRunning ? "rendben" : "HIBA",
+	              can.canRunning ? (can.diagnosis.empty() ? "rendben" : can.diagnosis.c_str()) : "HIBA",
 	              can.addressValid ? (std::string("0x") + vt_text::hex_encode(&can.address, 1)).c_str() : "nincs",
 	              static_cast<double>(can.busloadPercent),
 	              static_cast<unsigned>(app_settings().vtFunctionInstance + 1),
@@ -549,13 +549,18 @@ void UiShell::refresh_settings_info()
 	std::snprintf(buffer,
 	              sizeof(buffer),
 	              "Firmware: %s\nChip: %s\nCAN: %s, saját cím: 0x%02X, buszterhelés: %.0f%%\n"
+	              "CAN keretek: fogadott %u, adási hiba %u, vételi hiba %u, buszhiba %u\n"
 	              "Wi-Fi: %s  IP: %s  %s\nWeb / OTA: http://%s\n"
 	              "Szabad RAM: %u kB, PSRAM: %u kB\nAktív pool objektumai: %u, helykitöltő: %u",
 	              board::firmware_version().c_str(),
 	              board::chip_description().c_str(),
-	              can.canRunning ? "rendben" : "HIBA",
+	              can.canRunning ? (can.diagnosis.empty() ? "rendben" : can.diagnosis.c_str()) : "HIBA",
 	              static_cast<unsigned>(can.address),
 	              static_cast<double>(can.busloadPercent),
+	              static_cast<unsigned>(can.framesReceived),
+	              static_cast<unsigned>(can.txErrors),
+	              static_cast<unsigned>(can.rxErrors),
+	              static_cast<unsigned>(can.busErrors),
 	              (NET_MODE_OFF == net.mode) ? "ki" : net.ssid,
 	              net.ip,
 	              (net.ota_progress_percent >= 0) ? "(OTA folyamatban)" : "",

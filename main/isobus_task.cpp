@@ -11,6 +11,9 @@
 #include "isobus/isobus/can_stack_logger.hpp"
 
 #include "esp_heap_caps.h"
+#include "esp_timer.h"
+#include "driver/twai.h"
+#include <atomic>
 #include "sdlog_esp.h"
 #include "esp_mac.h"
 #include "esp_pthread.h"
@@ -22,6 +25,7 @@
 
 namespace
 {
+	std::atomic<std::uint32_t> framesReceived{ 0 };
 	constexpr const char *TAG = "isobus";
 
 	// Waveshare ESP32-P4-WIFI6-Touch-LCD-7B: a lapon lévő TJA1051 CAN transceiver lábai
@@ -81,6 +85,20 @@ namespace
 				std::lock_guard<std::recursive_mutex> lock(vtServer->mutex());
 				isobus::CANHardwareInterface::update();
 				vtServer->tick();
+			}
+			// CAN busz diagnózis a naplóba 10 mp-enként, ha valami nincs rendben (bekötési hibák felderítéséhez)
+			static std::uint32_t lastDiagnosis_ms = 0;
+			const std::uint32_t now_ms = static_cast<std::uint32_t>(esp_timer_get_time() / 1000);
+			if ((now_ms - lastDiagnosis_ms) >= 10000u)
+			{
+				lastDiagnosis_ms = now_ms;
+				const isobus_task::Status diagnosis = isobus_task::status();
+				if (!diagnosis.diagnosis.empty())
+				{
+					VT_LOGW(TAG, "CAN: %s (fogadott %u, adási hiba %u, vételi hiba %u, buszhiba %u)", diagnosis.diagnosis.c_str(),
+					        static_cast<unsigned>(diagnosis.framesReceived), static_cast<unsigned>(diagnosis.txErrors),
+					        static_cast<unsigned>(diagnosis.rxErrors), static_cast<unsigned>(diagnosis.busErrors));
+				}
 			}
 			vTaskDelay(pdMS_TO_TICKS(2));
 		}
@@ -150,6 +168,7 @@ namespace isobus_task
 		}
 		// CAN forgalom az SD-kártyára (ha a beállításokban be van kapcsolva; különben azonnal visszatér)
 		isobus::CANHardwareInterface::get_can_frame_received_event_dispatcher().add_listener([](const isobus::CANMessageFrame &frame) {
+			framesReceived++;
 			sdlog_can_frame(false, frame.identifier, frame.isExtendedFrame, frame.data, frame.dataLength);
 		});
 		isobus::CANHardwareInterface::get_can_frame_transmitted_event_dispatcher().add_listener([](const isobus::CANMessageFrame &frame) {
@@ -197,6 +216,34 @@ namespace isobus_task
 			result.address = vtControlFunction->get_address();
 		}
 		result.busloadPercent = isobus::CANNetworkManager::CANNetwork.get_estimated_busload(0);
+		result.framesReceived = framesReceived.load();
+		twai_status_info_t twai = {};
+		if (result.canRunning && (ESP_OK == twai_get_status_info(&twai)))
+		{
+			result.txErrors = twai.tx_error_counter;
+			result.rxErrors = twai.rx_error_counter;
+			result.busErrors = twai.bus_error_count;
+			if (TWAI_STATE_BUS_OFF == twai.state)
+			{
+				result.diagnosis = "BUS OFF: túl sok adási hiba (bekötés?)";
+			}
+			else if (twai.tx_error_counter >= 128)
+			{
+				result.diagnosis = "Senki nem nyugtázza az üzeneteket: nincs más eszköz a buszon, vagy CAN_H/CAN_L felcserélve / szakadás";
+			}
+			else if ((twai.bus_error_count > 10) && (0 == result.framesReceived))
+			{
+				result.diagnosis = "Buszhibák, nincs fogadott üzenet: CAN_H/CAN_L felcserélve vagy lezárás (120 ohm) hiányzik?";
+			}
+			else if (twai.bus_error_count > 100)
+			{
+				result.diagnosis = "Sok buszhiba: lezárás (120 ohm) vagy kábelezés?";
+			}
+		}
+		if (result.canRunning && result.diagnosis.empty() && (0 == result.framesReceived) && (esp_timer_get_time() > 10000000))
+		{
+			result.diagnosis = "Nem érkezett egyetlen CAN üzenet sem";
+		}
 		return result;
 	}
 } // namespace isobus_task
