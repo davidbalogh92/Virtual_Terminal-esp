@@ -20,6 +20,8 @@ jobs:
 
   firmware:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -46,11 +48,24 @@ jobs:
           path: '.'
           command: bash tools/ci_build.sh ${{ matrix.rev }}
 
+      # Az artifact tárhely kvótája betelhet: a hiba ne buktassa a buildet, és csak 7 napig tároljuk
       - name: .bin fájlok feltöltése
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: firmware-${{ matrix.rev }}
           path: out/*.bin
+          retention-days: 7
+
+      # A main ág legfrissebb buildje a "fejlesztoi" (előzetes) kiadásban is letölthető, kvóta nélkül
+      - name: Legfrissebb build a "fejlesztoi" kiadásba
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: fejlesztoi
+          name: Fejlesztői build (main ág legfrissebb)
+          prerelease: true
+          files: out/*.bin
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
