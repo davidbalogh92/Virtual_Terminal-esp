@@ -20,6 +20,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
+#include <cstring>
 #include <memory>
 #include <mutex>
 
@@ -59,6 +60,73 @@ namespace
 	};
 
 	EspCanLogger canLogger;
+
+	std::atomic<std::uint32_t> lastReceive_ms{ 0 };
+
+	std::uint32_t now_ms()
+	{
+		return static_cast<std::uint32_t>(esp_timer_get_time() / 1000);
+	}
+
+	/// TWAI meghajtó egy kiegészítéssel: ha senki nem nyugtázza az üzeneteinket (egyedül vagyunk a
+	/// buszon), egyszeri (single shot) küldésre vált. Különben a TWAI vezérlő a nyugtázatlan keretet
+	/// végtelenül, szünet nélkül újraküldi, a busz folyamatosan foglalt, és az utána bekapcsoló gyári
+	/// vezérlő (Müller) nem tud elindulni: néma marad. Amint valaki megszólal, visszaáll a normál
+	/// (automatikus újraküldéses) mód.
+	class EspTwaiPlugin : public isobus::TWAIPlugin
+	{
+	public:
+		using isobus::TWAIPlugin::TWAIPlugin;
+
+		bool write_frame(const isobus::CANMessageFrame &canFrame) override
+		{
+			twai_message_t message = {};
+			message.identifier = canFrame.identifier;
+			message.extd = canFrame.isExtendedFrame;
+			message.data_length_code = canFrame.dataLength;
+			memcpy(message.data, canFrame.data, canFrame.dataLength);
+			message.ss = alone() ? 1 : 0;
+			return ESP_OK == twai_transmit(&message, 0);
+		}
+
+	private:
+		bool alone()
+		{
+			const std::uint32_t now = now_ms();
+			if ((now - lastCheck_ms) >= 200u)
+			{
+				lastCheck_ms = now;
+				const bool silent = (now - lastReceive_ms.load()) > 2000u;
+				twai_status_info_t status = {};
+				if ((ESP_OK == twai_get_status_info(&status)) && (status.tx_error_counter >= 96))
+				{
+					noAckSeen = true; // nyugtázatlan küldések (ACK hiba) halmozódnak
+				}
+				if (!silent)
+				{
+					noAckSeen = false; // valaki megszólalt
+				}
+				const bool wasAlone = isAlone;
+				isAlone = noAckSeen && silent;
+				if (isAlone != wasAlone)
+				{
+					VT_LOGW(TAG, "%s", isAlone ? "CAN: senki nem nyugtáz, egyszeri küldés (a busz szabadon marad a többi eszköznek)" : "CAN: van másik eszköz, normál küldés");
+				}
+				if (isAlone && !wasAlone)
+				{
+					// A már adás alatt álló keretet a vezérlő végtelenül újraküldené: leállítás és újraindítás
+					// megszakítja (a várakozó keretek is törlődnek, a gépek úgyis ismételnek)
+					twai_stop();
+					twai_start();
+				}
+			}
+			return isAlone;
+		}
+
+		std::uint32_t lastCheck_ms = 0;
+		bool isAlone = false;
+		bool noAckSeen = false;
+	};
 	twai_general_config_t twaiGeneral;
 	twai_timing_config_t twaiTiming;
 	twai_filter_config_t twaiFilter;
@@ -88,16 +156,16 @@ namespace
 			}
 			// CAN busz diagnózis a naplóba 10 mp-enként, ha valami nincs rendben (bekötési hibák felderítéséhez)
 			static std::uint32_t lastDiagnosis_ms = 0;
-			const std::uint32_t now_ms = static_cast<std::uint32_t>(esp_timer_get_time() / 1000);
-			if ((now_ms - lastDiagnosis_ms) >= 10000u)
+			const std::uint32_t loop_ms = static_cast<std::uint32_t>(esp_timer_get_time() / 1000);
+			if ((loop_ms - lastDiagnosis_ms) >= 10000u)
 			{
-				lastDiagnosis_ms = now_ms;
+				lastDiagnosis_ms = loop_ms;
 				const isobus_task::Status diagnosis = isobus_task::status();
 				static std::uint32_t lastBusErrors = 0;
 				static std::uint32_t lastFrames = 0;
 				// Akkor is naplóz, ha új buszhiba jött, vagy a fogadás még alig indult el (az első percben)
 				const bool newErrors = (diagnosis.busErrors != lastBusErrors);
-				const bool earlyPhase = (now_ms < 70000u) && (diagnosis.framesReceived != lastFrames || 0 == diagnosis.framesReceived);
+				const bool earlyPhase = (loop_ms < 70000u) && (diagnosis.framesReceived != lastFrames || 0 == diagnosis.framesReceived);
 				lastBusErrors = diagnosis.busErrors;
 				lastFrames = diagnosis.framesReceived;
 				if (!diagnosis.diagnosis.empty() || newErrors || earlyPhase)
@@ -163,7 +231,7 @@ namespace isobus_task
 		twaiFilter = TWAI_FILTER_CONFIG_ACCEPT_ALL();
 
 		// Fogadás: blokkoló (a stack saját fogadó szála), küldés: nem blokkoló
-		canDriver = std::make_shared<isobus::TWAIPlugin>(&twaiGeneral, &twaiTiming, &twaiFilter, 100, 0);
+		canDriver = std::make_shared<EspTwaiPlugin>(&twaiGeneral, &twaiTiming, &twaiFilter, 100, 0);
 		// Nagy puffer: amíg a kijelző újrarajzol (és tartja a zárat), a beérkező keretek itt várnak
 		isobus::CANHardwareInterface::set_number_of_can_channels(1, 1000);
 		isobus::CANHardwareInterface::assign_can_channel_frame_handler(0, canDriver);
@@ -189,6 +257,7 @@ namespace isobus_task
 		// CAN forgalom az SD-kártyára (ha a beállításokban be van kapcsolva; különben azonnal visszatér)
 		isobus::CANHardwareInterface::get_can_frame_received_event_dispatcher().add_listener([](const isobus::CANMessageFrame &frame) {
 			framesReceived++;
+			lastReceive_ms = now_ms();
 			sdlog_can_frame(false, frame.identifier, frame.isExtendedFrame, frame.data, frame.dataLength);
 		});
 		isobus::CANHardwareInterface::get_can_frame_transmitted_event_dispatcher().add_listener([](const isobus::CANMessageFrame &frame) {
