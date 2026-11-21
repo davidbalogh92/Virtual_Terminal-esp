@@ -93,9 +93,16 @@ namespace
 			{
 				lastDiagnosis_ms = now_ms;
 				const isobus_task::Status diagnosis = isobus_task::status();
-				if (!diagnosis.diagnosis.empty())
+				static std::uint32_t lastBusErrors = 0;
+				static std::uint32_t lastFrames = 0;
+				// Akkor is naplóz, ha új buszhiba jött, vagy a fogadás még alig indult el (az első percben)
+				const bool newErrors = (diagnosis.busErrors != lastBusErrors);
+				const bool earlyPhase = (now_ms < 70000u) && (diagnosis.framesReceived != lastFrames || 0 == diagnosis.framesReceived);
+				lastBusErrors = diagnosis.busErrors;
+				lastFrames = diagnosis.framesReceived;
+				if (!diagnosis.diagnosis.empty() || newErrors || earlyPhase)
 				{
-					VT_LOGW(TAG, "CAN: %s (fogadott %u, adási hiba %u, vételi hiba %u, buszhiba %u)", diagnosis.diagnosis.c_str(),
+					VT_LOGW(TAG, "CAN: %s (fogadott %u, adási hiba %u, vételi hiba %u, buszhiba %u)", diagnosis.diagnosis.empty() ? "állapot" : diagnosis.diagnosis.c_str(),
 					        static_cast<unsigned>(diagnosis.framesReceived), static_cast<unsigned>(diagnosis.txErrors),
 					        static_cast<unsigned>(diagnosis.rxErrors), static_cast<unsigned>(diagnosis.busErrors));
 				}
@@ -139,7 +146,20 @@ namespace isobus_task
 		twaiGeneral = TWAI_GENERAL_CONFIG_DEFAULT(CAN_TX_PIN, CAN_RX_PIN, TWAI_MODE_NORMAL);
 		twaiGeneral.rx_queue_len = 256; // a pool feltöltés (ETP) gyors csomagsorozat
 		twaiGeneral.tx_queue_len = 64;
-		twaiTiming = TWAI_TIMING_CONFIG_250KBITS(); // ISOBUS: 250 kbit/s
+		// 250 kbit/s. ISO 11783-2: 16 időkvantum (250 ns), mintavétel 87,5%-nál, SJW 1 – így dolgozik a
+		// CANable (candleLight/slcan) is. Az ESP-IDF alapértelmezése 81%-nál mintavételez; egyes gyári
+		// vezérlők (Müller) ezzel nem kommunikáltak, ezért beállítható.
+		twaiTiming = TWAI_TIMING_CONFIG_250KBITS();
+		if (settings.canTiming <= 1)
+		{
+			twaiTiming.quanta_resolution_hz = 4000000;
+			twaiTiming.brp = 0;
+			twaiTiming.tseg_1 = 13; // terjedési + 1. fázis szegmens
+			twaiTiming.tseg_2 = 2;
+			twaiTiming.sjw = (1 == settings.canTiming) ? 2 : 1;
+			twaiTiming.triple_sampling = false;
+		}
+		VT_LOGI(TAG, "CAN időzítés: %s", (0 == settings.canTiming) ? "ISOBUS 87,5%, SJW 1" : ((1 == settings.canTiming) ? "ISOBUS 87,5%, SJW 2" : "ESP-IDF alapértelmezés"));
 		twaiFilter = TWAI_FILTER_CONFIG_ACCEPT_ALL();
 
 		// Fogadás: blokkoló (a stack saját fogadó szála), küldés: nem blokkoló

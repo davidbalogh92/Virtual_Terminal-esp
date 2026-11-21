@@ -396,6 +396,7 @@ void UiShell::create_settings(lv_obj_t *screen)
 	}
 	languageDropdown = add_dropdown(terminal, "Nyelv (a gépeknek küldve)", "Magyar\nEnglish\nDeutsch", languageIndex);
 	instanceDropdown = add_dropdown(terminal, "Terminál száma", "VT1\nVT2\nVT3\nVT4", pending.vtFunctionInstance);
+	canTimingDropdown = add_dropdown(terminal, "CAN időzítés", "ISOBUS (87,5%)\nISOBUS tűrő (SJW 2)\nESP alap (régi)", pending.canTiming);
 	lv_obj_t *splashRow = add_row(terminal, "Indulóképernyő");
 	splashSwitch = lv_switch_create(splashRow);
 	lv_obj_set_size(splashSwitch, 70, 36);
@@ -843,6 +844,7 @@ void UiShell::on_save_restart(lv_event_t *event)
 		s.country = LANGUAGES[language].country;
 	}
 	s.vtFunctionInstance = static_cast<std::uint8_t>(lv_dropdown_get_selected(self->instanceDropdown));
+	s.canTiming = static_cast<std::uint8_t>(lv_dropdown_get_selected(self->canTimingDropdown));
 	s.wifiMode = static_cast<WifiMode>(lv_dropdown_get_selected(self->wifiDropdown));
 	s.apPassword = lv_textarea_get_text(self->apPasswordArea);
 	s.staSsid = lv_textarea_get_text(self->staSsidArea);

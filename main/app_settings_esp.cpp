@@ -63,6 +63,7 @@ void app_settings_load()
 	s.audioVolume = read_u8(handle, "volume", s.audioVolume);
 	s.sdLog = (0 != read_u8(handle, "sdlog", s.sdLog ? 1 : 0));
 	s.sdCanTrace = (0 != read_u8(handle, "sdcan", s.sdCanTrace ? 1 : 0));
+	s.canTiming = read_u8(handle, "cantiming", s.canTiming);
 	nvs_close(handle);
 
 	if ((s.vtVersion < 3) || (s.vtVersion > 6))
@@ -72,6 +73,10 @@ void app_settings_load()
 	if (s.vtFunctionInstance > 3)
 	{
 		s.vtFunctionInstance = 0;
+	}
+	if (s.canTiming > 2)
+	{
+		s.canTiming = 0;
 	}
 }
 
@@ -98,6 +103,7 @@ void app_settings_save()
 	nvs_set_u8(handle, "volume", s.audioVolume);
 	nvs_set_u8(handle, "sdlog", s.sdLog ? 1 : 0);
 	nvs_set_u8(handle, "sdcan", s.sdCanTrace ? 1 : 0);
+	nvs_set_u8(handle, "cantiming", s.canTiming);
 	nvs_commit(handle);
 	nvs_close(handle);
 }

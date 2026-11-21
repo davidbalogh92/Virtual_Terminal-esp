@@ -27,6 +27,9 @@ struct AppSettings
 	std::uint8_t audioVolume = 70; ///< A hangjelzés hangereje (0..100)
 	bool sdLog = true; ///< Napló mentése SD-kártyára
 	bool sdCanTrace = false; ///< CAN forgalom mentése SD-kártyára (hibakereséshez)
+	/// CAN bitidőzítés: 0 = ISOBUS (87,5% mintavétel, SJW 1), 1 = ISOBUS tűrőbb (87,5%, SJW 2),
+	/// 2 = ESP-IDF alapértelmezés (a 0.2.0 előtti viselkedés)
+	std::uint8_t canTiming = 0;
 };
 
 /// A globális beállítás példány

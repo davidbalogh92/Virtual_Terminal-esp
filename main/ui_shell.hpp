@@ -86,6 +86,7 @@ private:
 	lv_obj_t *versionDropdown = nullptr;
 	lv_obj_t *languageDropdown = nullptr;
 	lv_obj_t *instanceDropdown = nullptr;
+	lv_obj_t *canTimingDropdown = nullptr;
 	lv_obj_t *wifiDropdown = nullptr;
 	lv_obj_t *apPasswordArea = nullptr;
 	lv_obj_t *staSsidArea = nullptr;
