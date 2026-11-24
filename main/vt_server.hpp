@@ -70,6 +70,9 @@ public:
 	/// Kiválasztás aktívnak (oldalsáv ikon érintése)
 	void activate(const WorkingSetPtr &workingSet);
 
+	/// true, ha a gép éppen riasztó maszkot (Alarm Mask) mutat
+	bool has_alarm(const WorkingSetPtr &workingSet) const;
+
 	/// Az aktív data vagy alarm mask azonosítója (NULL_OBJECT_ID ha nincs)
 	std::uint16_t active_mask_id() const;
 
@@ -293,4 +296,5 @@ private:
 	std::uint16_t alarmMaskId = isobus::NULL_OBJECT_ID;
 	std::uint32_t alarmLastBeep_ms = 0;
 	std::uint32_t alarmLastCheck_ms = 0;
+	std::size_t alarmSetSignature = 0; ///< A riasztó gépek halmaza (változásra az oldalsáv frissül)
 };

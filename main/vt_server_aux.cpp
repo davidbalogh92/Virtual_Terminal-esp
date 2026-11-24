@@ -502,6 +502,16 @@ void EspVtServer::aux_update_input_enables()
 	}
 }
 
+bool EspVtServer::has_alarm(const WorkingSetPtr &workingSet) const
+{
+	if ((nullptr == workingSet) || !is_ready(workingSet) || (nullptr == workingSet->get_working_set_object()))
+	{
+		return false;
+	}
+	auto mask = workingSet->get_object_by_id(std::static_pointer_cast<isobus::WorkingSet>(workingSet->get_working_set_object())->get_active_mask());
+	return (nullptr != mask) && (ObjectType::AlarmMask == mask->get_object_type());
+}
+
 void EspVtServer::alarm_audio_tick()
 {
 	if (!isobus::SystemTiming::time_expired_ms(alarmLastCheck_ms, 100))
@@ -513,27 +523,34 @@ void EspVtServer::alarm_audio_tick()
 
 	// A legsürgetőbb aktív riasztó maszk (bármelyik gépé)
 	const ManagedWorkingSet *foundWorkingSet = nullptr;
+	WorkingSetPtr foundPointer;
 	std::uint16_t foundMask = isobus::NULL_OBJECT_ID;
 	std::uint8_t foundSignal = 3;
+	std::uint8_t foundPriority = 3;
+	std::size_t signature = 0;
 	for (const auto &ws : managedWorkingSetList)
 	{
-		if (!is_ready(ws) || (nullptr == ws->get_working_set_object()))
+		if (!has_alarm(ws))
 		{
 			continue;
 		}
 		const std::uint16_t maskId = std::static_pointer_cast<isobus::WorkingSet>(ws->get_working_set_object())->get_active_mask();
-		auto mask = ws->get_object_by_id(maskId);
-		if ((nullptr == mask) || (ObjectType::AlarmMask != mask->get_object_type()))
-		{
-			continue;
-		}
-		const auto signal = static_cast<std::uint8_t>(std::static_pointer_cast<isobus::AlarmMask>(mask)->get_signal_priority());
+		auto alarmMask = std::static_pointer_cast<isobus::AlarmMask>(ws->get_object_by_id(maskId));
+		signature = (signature * 31u) + reinterpret_cast<std::uintptr_t>(ws.get()) + maskId;
+		const auto signal = static_cast<std::uint8_t>(alarmMask->get_signal_priority());
 		if (signal < foundSignal)
 		{
 			foundSignal = signal;
+			foundPriority = static_cast<std::uint8_t>(alarmMask->get_mask_priority());
 			foundWorkingSet = ws.get();
+			foundPointer = ws;
 			foundMask = maskId;
 		}
+	}
+	if (signature != alarmSetSignature)
+	{
+		alarmSetSignature = signature;
+		needSidebarRefresh = true; // felkiáltójel az oldalsáv ikonján
 	}
 
 	if (nullptr == foundWorkingSet)
@@ -549,6 +566,15 @@ void EspVtServer::alarm_audio_tick()
 
 	// Ismétlés: legmagasabb 2 mp, közepes 5 mp, legalacsonyabb csak egyszer
 	const bool isNew = (foundWorkingSet != alarmWorkingSet) || (foundMask != alarmMaskId);
+
+	// Új, magas vagy közepes prioritású riasztás egy másik gépen: arra a gépre váltunk, hogy látszódjon,
+	// hol a baj (ISO 11783-6: a riasztó maszk a többi gép elé kerül). Csak egyszer riasztásonként,
+	// a kezelő utána visszaválthat.
+	if (isNew && (foundPointer != activeWorkingSet) && (foundPriority <= static_cast<std::uint8_t>(isobus::AlarmMask::Priority::Medium)))
+	{
+		VT_LOGI(TAG, "Riasztás a 0x%02X gépen: váltás rá", (nullptr != foundPointer->get_control_function()) ? foundPointer->get_control_function()->get_address() : 0xFE);
+		activate(foundPointer);
+	}
 	const std::uint32_t repeat_ms = (0 == foundSignal) ? 2000u : ((1 == foundSignal) ? 5000u : 0u);
 	if (isNew || ((0 != repeat_ms) && isobus::SystemTiming::time_expired_ms(alarmLastBeep_ms, repeat_ms)))
 	{

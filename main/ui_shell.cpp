@@ -24,6 +24,7 @@ namespace
 	const lv_color_t COLOUR_ACCENT = lv_color_make(0xFF, 0xB0, 0x20);
 	const lv_color_t COLOUR_TEXT = lv_color_make(0xE8, 0xE8, 0xE8);
 	const lv_color_t COLOUR_DIM = lv_color_make(0x9A, 0xA4, 0xAE);
+	const lv_color_t COLOUR_ALARM = lv_color_make(0xE0, 0x20, 0x20);
 
 	constexpr int TILE_SIZE = 96;
 	constexpr std::uint32_t REBUILD_INTERVAL_MS = 80;
@@ -223,6 +224,37 @@ void UiShell::refresh_sidebar()
 		{
 			lv_obj_t *label = text(tile, "...", 24, COLOUR_DIM, true);
 			lv_obj_center(label);
+		}
+
+		// Riasztás: piros keret és villogó felkiáltójel, hogy látszódjon, melyik gépnél a baj
+		if (server.has_alarm(workingSet))
+		{
+			lv_obj_set_style_border_width(tile, 4, 0);
+			lv_obj_set_style_border_color(tile, COLOUR_ALARM, 0);
+			lv_obj_t *badge = plain(tile);
+			lv_obj_set_size(badge, 40, 40);
+			lv_obj_set_style_radius(badge, LV_RADIUS_CIRCLE, 0);
+			lv_obj_set_style_bg_color(badge, COLOUR_ALARM, 0);
+			lv_obj_set_style_bg_opa(badge, LV_OPA_COVER, 0);
+			lv_obj_set_style_border_color(badge, lv_color_white(), 0);
+			lv_obj_set_style_border_width(badge, 2, 0);
+			lv_obj_remove_flag(badge, LV_OBJ_FLAG_CLICKABLE);
+			lv_obj_align(badge, LV_ALIGN_TOP_LEFT, 2, 2);
+			lv_obj_t *mark = text(badge, "!", 30, lv_color_white(), true);
+			lv_obj_center(mark);
+			lv_obj_remove_flag(mark, LV_OBJ_FLAG_CLICKABLE);
+
+			lv_anim_t blink;
+			lv_anim_init(&blink);
+			lv_anim_set_var(&blink, badge);
+			lv_anim_set_values(&blink, LV_OPA_COVER, LV_OPA_20);
+			lv_anim_set_duration(&blink, 400);
+			lv_anim_set_reverse_duration(&blink, 400);
+			lv_anim_set_repeat_count(&blink, LV_ANIM_REPEAT_INFINITE);
+			lv_anim_set_exec_cb(&blink, [](void *object, std::int32_t value) {
+				lv_obj_set_style_opa(static_cast<lv_obj_t *>(object), static_cast<lv_opa_t>(value), 0);
+			});
+			lv_anim_start(&blink);
 		}
 
 		// Forrás cím a csempe alján
