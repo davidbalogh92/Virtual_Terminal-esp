@@ -1,0 +1,9 @@
+## IDF Component Manager
+dependencies:
+  idf:
+    version: ">=5.5.0"
+  # Lap támogató csomag: kijelző (MIPI-DSI), GT911 érintő, háttérvilágítás, LVGL adapter, ES8311 hang.
+  # public: a main is látja (esp_codec_dev, lvgl fejlécek)
+  waveshare/esp32_p4_wifi6_touch_lcd_7b:
+    version: "==3.0.1"
+    public: true

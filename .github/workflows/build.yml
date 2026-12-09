@@ -25,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        rev: [ rev3, rev1 ]
+        rev: [ rev3, rev1, jc8012 ]
     steps:
       # Az új futtató képeken kevés a szabad hely az ESP-IDF konténernek és a buildnek
       # ("No space left on device"): a nem használt eszközök törlése

@@ -1,4 +1,4 @@
-// board.hpp megvalósítás a Waveshare ESP32-P4-WIFI6-Touch-LCD-7B laphoz
+// board.hpp megvalósítás ESP-n (a lapfüggő részek a boards/<lap>/vt_board komponensben)
 #include "board.hpp"
 
 #include "esp_app_desc.h"
@@ -11,33 +11,28 @@
 
 #include <cstdio>
 
-extern "C" {
-bool board_bsp_display_start(void);
-void board_bsp_set_brightness(int percent);
-bool board_bsp_lock(int timeout_ms);
-void board_bsp_unlock(void);
-}
+#include "vt_board.h"
 
 namespace board
 {
 	bool display_start()
 	{
-		return board_bsp_display_start();
+		return vt_board_display_start();
 	}
 
 	void set_brightness(std::uint8_t percent)
 	{
-		board_bsp_set_brightness(percent);
+		vt_board_set_brightness(percent);
 	}
 
 	bool lvgl_lock(int timeoutMs)
 	{
-		return board_bsp_lock(timeoutMs);
+		return vt_board_lock(timeoutMs);
 	}
 
 	void lvgl_unlock()
 	{
-		board_bsp_unlock();
+		vt_board_unlock();
 	}
 
 	std::uint32_t free_internal_ram()
@@ -67,6 +62,26 @@ namespace board
 		char buffer[48];
 		std::snprintf(buffer, sizeof(buffer), "ESP32-P4 rev%d.%d, %d mag", info.revision / 100, info.revision % 100, info.cores);
 		return buffer;
+	}
+
+	std::string board_name()
+	{
+		return vt_board_name();
+	}
+
+	bool display_rotation_supported()
+	{
+		return vt_board_rotation_supported();
+	}
+
+	bool display_flipped()
+	{
+		return vt_board_display_flipped();
+	}
+
+	void set_display_flipped(bool flipped)
+	{
+		vt_board_set_display_flipped(flipped);
 	}
 
 	std::string firmware_version()

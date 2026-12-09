@@ -1,6 +1,7 @@
 # Fejlesztési jegyzet (Claude Code-nak és fejlesztőknek)
 
-ISOBUS Virtual Terminal (csak VT, nincs TC) a Waveshare ESP32-P4-WIFI6-Touch-LCD-7B lapra.
+ISOBUS Virtual Terminal (csak VT, nincs TC) ESP32-P4-es kijelzős lapokra: Waveshare ESP32-P4-WIFI6-Touch-LCD-7B
+(alap) és Guition JC8012P4A1 (10,1", `-D VT_BOARD=jc8012`).
 ESP-IDF v5.5, LVGL 9.5 (a Waveshare BSP 3.0.1-en keresztül), AgIsoStack++ (submodule, rögzített commit).
 A kommunikáció és a kódkommentek magyarul.
 
@@ -65,10 +66,22 @@ A kommunikáció és a kódkommentek magyarul.
 
 1. `cmake -B test/build test && cmake --build test/build && ./test/build/vt_tests`
 2. PC-s előnézet fordítása és futtatása (lásd README) – a `vt_*`, `ui_*` fájlok PC-n is fordulnak;
-   ESP-specifikus kód csak a `*_esp.*`, `board_bsp.c`, `net_esp.c`, `isobus_task.cpp`, `main.cpp` fájlokba kerülhet.
-3. `tools/ci_build.sh rev3` (vagy a GitHub Actions build).
+   ESP-specifikus kód csak a `*_esp.*`, `boards/`, `net_esp.c`, `isobus_task.cpp`, `main.cpp` fájlokba kerülhet.
+3. `tools/ci_build.sh rev3` / `jc8012` (vagy a GitHub Actions build, mindhárom változat).
 
-## Lap adatok
+## Lapok (boards/)
+
+- A lapfüggő kód a `boards/<lap>/vt_board` komponensben van, közös felülete `boards/common/include/vt_board.h`
+  (kijelző/LVGL indítás, zár, háttérvilágítás, hangkodek, CAN lábak, forgatás). A gyökér `CMakeLists.txt` a
+  `VT_BOARD` változóval választ (`EXTRA_COMPONENT_DIRS`); a lap függőségei a saját `idf_component.yml`-jében vannak.
+- Képernyőméret és elrendezés: `board.hpp` / `vt_layout.hpp`, a `VT_BOARD_JC8012` definíció szerint (a jc8012
+  `vt_board` komponens PUBLIC definíciója). PC-n: `cmake -DVT_PREVIEW_JC8012=ON` (1280x800 előnézet).
+- Guition JC8012P4A1: JD9365 800x1280 álló panel, LVGL 1280x800 fekvőben, a flush forgat (90°/270°, beállítás:
+  „Kijelző fejjel lefelé”), GSL3680 érintés (firmware I2C-n), ES8311 (helyi esp_codec_dev), CAN külső
+  SN65HVD230-on TX 46 / RX 45 (EXTEND1 FPC), 16 MB flash (`partitions_jc8012.csv`, `config/jc8012.defaults`).
+  Panel változat (V1/V2) és érintés tükrözés NVS-ben, a weboldal `/board` címén állítható.
+
+## Lap adatok (Waveshare 7B)
 
 - CAN: TX GPIO22, RX GPIO21 (TJA1051), 250 kbit/s
 - Kijelző 1024×600 MIPI-DSI, GT911 érintő (BSP `bsp_display_start_with_config`, tükrözés x/y)

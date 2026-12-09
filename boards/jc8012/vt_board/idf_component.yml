@@ -1,0 +1,8 @@
+## IDF Component Manager
+## A kijelző (JD9365), az érintés (GSL3680) és a hangkodek (esp_codec_dev, a boards/jc8012
+## könyvtárban) meghajtója helyben van; innen csak az LVGL kell.
+dependencies:
+  idf:
+    version: ">=5.5.0"
+  lvgl/lvgl:
+    version: "==9.5.0"

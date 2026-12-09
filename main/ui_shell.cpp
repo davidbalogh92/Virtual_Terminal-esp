@@ -436,6 +436,25 @@ void UiShell::create_settings(lv_obj_t *screen)
 	{
 		lv_obj_add_state(splashSwitch, LV_STATE_CHECKED);
 	}
+	if (board::display_rotation_supported())
+	{
+		// Azonnal érvényes (az érintés is vele fordul), külön mentés nélkül megmarad
+		lv_obj_t *flipRow = add_row(terminal, "Kijelző fejjel lefelé (180°)");
+		lv_obj_t *flipSwitch = lv_switch_create(flipRow);
+		lv_obj_set_size(flipSwitch, 70, 36);
+		if (board::display_flipped())
+		{
+			lv_obj_add_state(flipSwitch, LV_STATE_CHECKED);
+		}
+		lv_obj_add_event_cb(
+		  flipSwitch,
+		  [](lv_event_t *event) {
+			  lv_obj_t *target = static_cast<lv_obj_t *>(lv_event_get_target(event));
+			  board::set_display_flipped(lv_obj_has_state(target, LV_STATE_CHECKED));
+		  },
+		  LV_EVENT_VALUE_CHANGED,
+		  nullptr);
+	}
 
 	// -- Wi-Fi --
 	lv_obj_t *wifi = add_section("Wi-Fi és firmware frissítés");
@@ -581,11 +600,12 @@ void UiShell::refresh_settings_info()
 	char buffer[600];
 	std::snprintf(buffer,
 	              sizeof(buffer),
-	              "Firmware: %s\nChip: %s\nCAN: %s, saját cím: 0x%02X, buszterhelés: %.0f%%\n"
+	              "Firmware: %s (%s)\nChip: %s\nCAN: %s, saját cím: 0x%02X, buszterhelés: %.0f%%\n"
 	              "CAN keretek: fogadott %u, adási hiba %u, vételi hiba %u, buszhiba %u\n"
 	              "Wi-Fi: %s  IP: %s  %s\nWeb / OTA: http://%s\n"
 	              "Szabad RAM: %u kB, PSRAM: %u kB\nAktív pool objektumai: %u, helykitöltő: %u",
 	              board::firmware_version().c_str(),
+	              board::board_name().c_str(),
 	              board::chip_description().c_str(),
 	              can.canRunning ? (can.diagnosis.empty() ? "rendben" : can.diagnosis.c_str()) : "HIBA",
 	              static_cast<unsigned>(can.address),

@@ -40,6 +40,31 @@ namespace board
 	{
 		return "preview";
 	}
+	std::string board_name()
+	{
+#ifdef VT_BOARD_JC8012
+		return "Guition JC8012 (PC)";
+#else
+		return "Waveshare 7B (PC)";
+#endif
+	}
+	static bool flipped = false;
+	bool display_rotation_supported()
+	{
+#ifdef VT_BOARD_JC8012
+		return true;
+#else
+		return false;
+#endif
+	}
+	bool display_flipped()
+	{
+		return flipped;
+	}
+	void set_display_flipped(bool value)
+	{
+		flipped = value;
+	}
 	void restart()
 	{
 		std::exit(0);

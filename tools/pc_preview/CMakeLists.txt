@@ -4,6 +4,7 @@
 #   git clone --depth 1 --branch v9.5.0 https://github.com/lvgl/lvgl.git ../lvgl
 #   cmake -B build -DLVGL_DIR=../lvgl && cmake --build build -j
 #   ./build/vt_preview pool.iop kep.bmp [maszk_id]
+#   (10,1" Guition elrendezés: cmake -B build_jc8012 -DLVGL_DIR=../lvgl -DVT_PREVIEW_JC8012=ON)
 cmake_minimum_required(VERSION 3.16)
 project(vt_preview CXX C)
 
@@ -50,6 +51,11 @@ add_executable(vt_preview
   ${MAIN_DIR}/vt_renderer.cpp)
 target_include_directories(vt_preview PRIVATE ${MAIN_DIR})
 target_compile_definitions(vt_preview PRIVATE FONT_DIR="${MAIN_DIR}/fonts")
+# A Guition JC8012 (10,1", 1280x800) elrendezés előnézete: cmake -DVT_PREVIEW_JC8012=ON
+option(VT_PREVIEW_JC8012 "Előnézet a Guition JC8012 lap elrendezésével (1280x800)" OFF)
+if(VT_PREVIEW_JC8012)
+  target_compile_definitions(vt_preview PRIVATE VT_BOARD_JC8012=1)
+endif()
 target_compile_options(vt_preview PRIVATE -Wall -Wextra)
 target_link_libraries(vt_preview PRIVATE agiso lvgl m)
 
