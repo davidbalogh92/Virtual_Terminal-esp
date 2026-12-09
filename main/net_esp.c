@@ -1,9 +1,11 @@
 /* Wi-Fi + webszerver (OTA, pool letöltés) – lásd net.h */
 #include "net.h"
 #include "sdlog_esp.h"
+#include "vt_board.h"
 
 #include <dirent.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 
@@ -257,6 +259,52 @@ static esp_err_t handle_status(httpd_req_t *req)
 	return httpd_resp_sendstr(req, json);
 }
 
+/* Lapbeállítások hibakereséshez (pl. ha a kijelző sötét vagy az érintés tükrözött, a telefonról):
+ *   /board                 állapot
+ *   /board?panel=1|2       panel változat (újraindul)
+ *   /board?touch=0..3      érintés tükrözés (1 = X, 2 = Y), azonnal */
+static void restart_task(void *arg)
+{
+	(void)arg;
+	vTaskDelay(pdMS_TO_TICKS(800));
+	esp_restart();
+}
+
+static esp_err_t handle_board(httpd_req_t *req)
+{
+	char query[64] = { 0 };
+	char value[8] = { 0 };
+	bool restart = false;
+	if (ESP_OK == httpd_req_get_url_query_str(req, query, sizeof(query)))
+	{
+		if ((ESP_OK == httpd_query_key_value(query, "panel", value, sizeof(value))) && (0 != vt_board_panel_variant()))
+		{
+			vt_board_set_panel_variant(atoi(value));
+			restart = true;
+		}
+		if (ESP_OK == httpd_query_key_value(query, "touch", value, sizeof(value)))
+		{
+			vt_board_set_touch_flags(atoi(value));
+		}
+	}
+	char page[1800];
+	snprintf(page, sizeof(page),
+	         "%s<h2>Lap: %s</h2><p>Panel változat: %d (1 = eredeti, 2 = 2026-os; 0 = nincs választás)</p>"
+	         "<p>Érintés javítás: %d (1 = X tükrözés, 2 = Y tükrözés, 3 = mindkettő)</p>%s"
+	         "<p><a href='/board?panel=1'>Panel 1</a> | <a href='/board?panel=2'>Panel 2</a> | "
+	         "<a href='/board?touch=0'>Érintés 0</a> | <a href='/board?touch=1'>1</a> | <a href='/board?touch=2'>2</a> | "
+	         "<a href='/board?touch=3'>3</a> | <a href='/'>Vissza</a></p></body></html>",
+	         PAGE_HEAD, vt_board_name(), vt_board_panel_variant(), vt_board_touch_flags(),
+	         restart ? "<p><b>Mentve, a terminál újraindul...</b></p>" : "");
+	httpd_resp_set_type(req, "text/html");
+	const esp_err_t result = httpd_resp_sendstr(req, page);
+	if (restart)
+	{
+		xTaskCreate(restart_task, "restart", 2048, NULL, 5, NULL);
+	}
+	return result;
+}
+
 static void start_http_server(void)
 {
 	if (s_server != NULL)
@@ -277,11 +325,13 @@ static void start_http_server(void)
 	const httpd_uri_t update = { .uri = "/update", .method = HTTP_POST, .handler = handle_update };
 	const httpd_uri_t status = { .uri = "/api/status", .method = HTTP_GET, .handler = handle_status };
 	const httpd_uri_t log = { .uri = "/log", .method = HTTP_GET, .handler = handle_log_download };
+	const httpd_uri_t board = { .uri = "/board", .method = HTTP_GET, .handler = handle_board };
 	httpd_register_uri_handler(s_server, &root);
 	httpd_register_uri_handler(s_server, &pool);
 	httpd_register_uri_handler(s_server, &update);
 	httpd_register_uri_handler(s_server, &status);
 	httpd_register_uri_handler(s_server, &log);
+	httpd_register_uri_handler(s_server, &board);
 	ESP_LOGI(TAG, "Webszerver fut");
 }
 

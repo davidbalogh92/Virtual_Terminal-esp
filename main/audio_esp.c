@@ -9,7 +9,7 @@
 #include <string.h>
 
 #include "audio_esp.h"
-#include "bsp/esp-bsp.h"
+#include "vt_board.h"
 #include "esp_codec_dev.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
@@ -129,7 +129,7 @@ bool audio_init(void)
 	{
 		return true;
 	}
-	s_speaker = bsp_audio_codec_speaker_init();
+	s_speaker = vt_board_speaker_init();
 	if (NULL == s_speaker)
 	{
 		ESP_LOGE(TAG, "A hangszóró codec nem indult el");

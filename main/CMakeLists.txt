@@ -3,7 +3,6 @@ idf_component_register(
     main.cpp
     app_settings_esp.cpp
     board_esp.cpp
-    board_bsp.c
     font_data_esp.cpp
     heap_diag_esp.c
     isobus_task.cpp
@@ -27,7 +26,7 @@ idf_component_register(
     fonts/DejaVuSansMono.ttf
     fonts/DejaVuSansMono-Bold.ttf
     assets/splash.rgb565
-  REQUIRES agisostack
+  REQUIRES agisostack vt_board
   PRIV_REQUIRES
     app_update
     esp_event

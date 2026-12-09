@@ -13,6 +13,7 @@
 #include "esp_heap_caps.h"
 #include "esp_timer.h"
 #include "driver/twai.h"
+#include "vt_board.h"
 #include <atomic>
 #include "sdlog_esp.h"
 #include "esp_mac.h"
@@ -30,8 +31,6 @@ namespace
 	constexpr const char *TAG = "isobus";
 
 	// Waveshare ESP32-P4-WIFI6-Touch-LCD-7B: a lapon lévő TJA1051 CAN transceiver lábai
-	constexpr gpio_num_t CAN_TX_PIN = GPIO_NUM_22;
-	constexpr gpio_num_t CAN_RX_PIN = GPIO_NUM_21;
 
 	// ISO 11783: a VT előnyben részesített címe 0x26 (VT1), a további VT-ké 0x27...
 	constexpr std::uint8_t VT_PREFERRED_ADDRESS = 0x26;
@@ -211,7 +210,7 @@ namespace isobus_task
 		isobus::CANStackLogger::set_can_stack_logger_sink(&canLogger);
 		isobus::CANStackLogger::set_log_level(isobus::CANStackLogger::LoggingLevel::Info);
 
-		twaiGeneral = TWAI_GENERAL_CONFIG_DEFAULT(CAN_TX_PIN, CAN_RX_PIN, TWAI_MODE_NORMAL);
+		twaiGeneral = TWAI_GENERAL_CONFIG_DEFAULT(static_cast<gpio_num_t>(vt_board_can_tx_gpio()), static_cast<gpio_num_t>(vt_board_can_rx_gpio()), TWAI_MODE_NORMAL);
 		twaiGeneral.rx_queue_len = 256; // a pool feltöltés (ETP) gyors csomagsorozat
 		twaiGeneral.tx_queue_len = 64;
 		// 250 kbit/s. ISO 11783-2: 16 időkvantum (250 ns), mintavétel 87,5%-nál, SJW 1 – így dolgozik a

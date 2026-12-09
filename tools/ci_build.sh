@@ -2,16 +2,22 @@
 # Firmware fordítás egy chip revízióra + egyben flashelhető (_full) bin készítése.
 #   tools/ci_build.sh rev3   (ESP32-P4 rev3.x – az újabb lapok)
 #   tools/ci_build.sh rev1   (ESP32-P4 rev1.x – a régebbi lapok)
+#   tools/ci_build.sh jc8012 (Guition JC8012P4A1 10,1", rev3.x, 16 MB flash)
 set -euo pipefail
 
 REV="${1:-rev3}"
 BUILD_DIR="build_${REV}"
 DEFAULTS="sdkconfig.defaults"
+BOARD="waveshare_7b"
 if [ "${REV}" = "rev1" ]; then
   DEFAULTS="sdkconfig.defaults;config/rev1.defaults"
 fi
+if [ "${REV}" = "jc8012" ]; then
+  DEFAULTS="sdkconfig.defaults;config/jc8012.defaults"
+  BOARD="jc8012"
+fi
 
-if ! idf.py -B "${BUILD_DIR}" -D SDKCONFIG="${BUILD_DIR}/sdkconfig" -D SDKCONFIG_DEFAULTS="${DEFAULTS}" build; then
+if ! idf.py -B "${BUILD_DIR}" -D SDKCONFIG="${BUILD_DIR}/sdkconfig" -D SDKCONFIG_DEFAULTS="${DEFAULTS}" -D VT_BOARD="${BOARD}" build; then
   # Az összes fordítási hiba kilistázása egyszerre (nem csak az elsőé)
   echo "===== Minden hiba ====="
   ninja -C "${BUILD_DIR}" -k 0 2>&1 | grep -E "error:|undefined reference|FAILED:" || true

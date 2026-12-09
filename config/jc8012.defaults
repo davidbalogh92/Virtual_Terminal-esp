@@ -1,0 +1,7 @@
+# Guition JC8012P4A1 (10,1", ESP32-P4 rev3.x, 16 MB flash, 32 MB PSRAM).
+# A CI ezzel + -D VT_BOARD=jc8012 fordítja a *_jc8012.bin fájlokat (tools/ci_build.sh jc8012).
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_ESPTOOLPY_FLASHSIZE="16MB"
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions_jc8012.csv"
+# A hangkodek csak az új I2C meghajtót használja (a régivel együtt induláskor leállna)
+CONFIG_CODEC_I2C_BACKWARD_COMPATIBLE=n

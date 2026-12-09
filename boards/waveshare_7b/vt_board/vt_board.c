@@ -1,14 +1,21 @@
-/* A Waveshare BSP hívásai C-ben (a BSP konfigurációs makrói C designated initializert használnak) */
+/* Waveshare ESP32-P4-WIFI6-Touch-LCD-7B (1024x600, GT911): a Waveshare BSP hívásai C-ben
+ * (a BSP konfigurációs makrói C designated initializert használnak). */
 #include <stdbool.h>
 #include <stdint.h>
 
 #include "bsp/display.h"
 #include "bsp/esp-bsp.h"
 #include "esp_log.h"
+#include "vt_board.h"
 
 static const char *TAG = "board";
 
-bool board_bsp_display_start(void)
+const char *vt_board_name(void)
+{
+	return "Waveshare 7B";
+}
+
+bool vt_board_display_start(void)
 {
 	bsp_display_cfg_t cfg = {
 		.lv_adapter_cfg = ESP_LV_ADAPTER_DEFAULT_CONFIG(),
@@ -34,7 +41,7 @@ bool board_bsp_display_start(void)
 	return true;
 }
 
-void board_bsp_set_brightness(int percent)
+void vt_board_set_brightness(int percent)
 {
 	if (percent < 5)
 	{
@@ -47,12 +54,62 @@ void board_bsp_set_brightness(int percent)
 	bsp_display_brightness_set(percent);
 }
 
-bool board_bsp_lock(int timeout_ms)
+bool vt_board_lock(int timeout_ms)
 {
 	return bsp_display_lock(timeout_ms);
 }
 
-void board_bsp_unlock(void)
+void vt_board_unlock(void)
 {
 	bsp_display_unlock();
+}
+
+esp_codec_dev_handle_t vt_board_speaker_init(void)
+{
+	return bsp_audio_codec_speaker_init();
+}
+
+int vt_board_can_tx_gpio(void)
+{
+	return 22; /* TJA1051 a lapon */
+}
+
+int vt_board_can_rx_gpio(void)
+{
+	return 21;
+}
+
+bool vt_board_rotation_supported(void)
+{
+	return false;
+}
+
+bool vt_board_display_flipped(void)
+{
+	return false;
+}
+
+void vt_board_set_display_flipped(bool flipped)
+{
+	(void)flipped;
+}
+
+int vt_board_panel_variant(void)
+{
+	return 0;
+}
+
+void vt_board_set_panel_variant(int variant)
+{
+	(void)variant;
+}
+
+int vt_board_touch_flags(void)
+{
+	return 0;
+}
+
+void vt_board_set_touch_flags(int flags)
+{
+	(void)flags;
 }
