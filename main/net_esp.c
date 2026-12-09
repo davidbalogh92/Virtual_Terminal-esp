@@ -263,13 +263,6 @@ static esp_err_t handle_status(httpd_req_t *req)
  *   /board                 állapot
  *   /board?panel=1|2       panel változat (újraindul)
  *   /board?touch=0..3      érintés tükrözés (1 = X, 2 = Y), azonnal */
-static void restart_task(void *arg)
-{
-	(void)arg;
-	vTaskDelay(pdMS_TO_TICKS(800));
-	esp_restart();
-}
-
 static esp_err_t handle_board(httpd_req_t *req)
 {
 	char query[64] = { 0 };

@@ -66,7 +66,7 @@ A kommunikáció és a kódkommentek magyarul.
 
 1. `cmake -B test/build test && cmake --build test/build && ./test/build/vt_tests`
 2. PC-s előnézet fordítása és futtatása (lásd README) – a `vt_*`, `ui_*` fájlok PC-n is fordulnak;
-   ESP-specifikus kód csak a `*_esp.*`, `board_bsp.c`, `net_esp.c`, `isobus_task.cpp`, `main.cpp` fájlokba kerülhet.
+   ESP-specifikus kód csak a `*_esp.*`, `boards/`, `net_esp.c`, `isobus_task.cpp`, `main.cpp` fájlokba kerülhet.
 3. `tools/ci_build.sh rev3` / `jc8012` (vagy a GitHub Actions build, mindhárom változat).
 
 ## Lapok (boards/)
