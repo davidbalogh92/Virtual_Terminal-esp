@@ -359,6 +359,29 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
 }
 
 static volatile bool s_init_done = false;
+static bool s_netif_started = false;
+
+/* Egyes ESP32-C6 társprocesszor firmware-ek (pl. a Guition JC8012 gyárié) kétszer küldik az AP/STA
+ * indulás eseményt. A második a hálózati interfészt újra hozzáadná (lwip assert: "netif already
+ * added" → újraindulás). Ez a kezelő az alapértelmezett (esp_netif) kezelő ELŐTT fut: ismételt
+ * indulásnál előbb leállítja az interfészt, így az újraindítás szabályos lesz. */
+static void on_start_guard(void *arg, esp_event_base_t base, int32_t id, void *data)
+{
+	(void)arg;
+	if ((WIFI_EVENT_AP_START == id) || (WIFI_EVENT_STA_START == id))
+	{
+		if (s_netif_started && (NULL != s_netif))
+		{
+			ESP_LOGW(TAG, "Ismételt Wi-Fi indulás esemény (társprocesszor), az interfész újraindul");
+			esp_netif_action_stop(s_netif, base, id, data);
+		}
+		s_netif_started = true;
+	}
+	else if ((WIFI_EVENT_AP_STOP == id) || (WIFI_EVENT_STA_STOP == id))
+	{
+		s_netif_started = false;
+	}
+}
 
 static void net_task(void *arg)
 {
@@ -380,6 +403,8 @@ static void net_task(void *arg)
 		return;
 	}
 
+	/* Az alapértelmezett kezelők előtt kell regisztrálni (a regisztráció sorrendjében futnak) */
+	esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_start_guard, NULL);
 	if (s_config.mode == NET_MODE_AP)
 	{
 		s_netif = esp_netif_create_default_wifi_ap();
