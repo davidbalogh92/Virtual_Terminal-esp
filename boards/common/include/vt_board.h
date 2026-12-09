@@ -16,7 +16,8 @@ extern "C" {
 const char *vt_board_name(void);
 
 /// Kijelző + érintés + LVGL indítása (az LVGL task is). true, ha sikerült.
-bool vt_board_display_start(void);
+/// portrait: álló elrendezés (csak ahol vt_board_rotation_supported()), egyébként fekvő.
+bool vt_board_display_start(bool portrait);
 
 /// Háttérvilágítás 5..100 %
 void vt_board_set_brightness(int percent);

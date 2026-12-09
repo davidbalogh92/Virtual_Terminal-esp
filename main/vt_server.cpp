@@ -197,11 +197,21 @@ void EspVtServer::activate(const WorkingSetPtr &ws)
 
 std::uint16_t EspVtServer::active_mask_id() const
 {
-	if (nullptr == activeWorkingSet)
+	return mask_id_of(activeWorkingSet);
+}
+
+std::uint16_t EspVtServer::active_soft_key_mask_id() const
+{
+	return soft_key_mask_id_of(activeWorkingSet);
+}
+
+std::uint16_t EspVtServer::mask_id_of(const WorkingSetPtr &workingSet) const
+{
+	if (nullptr == workingSet)
 	{
 		return isobus::NULL_OBJECT_ID;
 	}
-	auto workingSetObject = activeWorkingSet->get_working_set_object();
+	auto workingSetObject = workingSet->get_working_set_object();
 	if (nullptr == workingSetObject)
 	{
 		return isobus::NULL_OBJECT_ID;
@@ -209,9 +219,14 @@ std::uint16_t EspVtServer::active_mask_id() const
 	return std::static_pointer_cast<isobus::WorkingSet>(workingSetObject)->get_active_mask();
 }
 
-std::uint16_t EspVtServer::active_soft_key_mask_id() const
+std::uint16_t EspVtServer::soft_key_mask_id_of(const WorkingSetPtr &workingSet) const
 {
-	auto mask = active_object(active_mask_id());
+	const std::uint16_t maskId = mask_id_of(workingSet);
+	if (isobus::NULL_OBJECT_ID == maskId)
+	{
+		return isobus::NULL_OBJECT_ID;
+	}
+	auto mask = workingSet->get_object_by_id(maskId);
 	if (nullptr == mask)
 	{
 		return isobus::NULL_OBJECT_ID;

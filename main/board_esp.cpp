@@ -15,9 +15,9 @@
 
 namespace board
 {
-	bool display_start()
+	bool display_start(bool portrait)
 	{
-		return vt_board_display_start();
+		return vt_board_display_start(portrait);
 	}
 
 	void set_brightness(std::uint8_t percent)

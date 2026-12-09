@@ -30,6 +30,10 @@ struct AppSettings
 	/// CAN bitidőzítés: 0 = ISOBUS (87,5% mintavétel, SJW 1), 1 = ISOBUS tűrőbb (87,5%, SJW 2),
 	/// 2 = ESP-IDF alapértelmezés (a 0.2.0 előtti viselkedés)
 	std::uint8_t canTiming = 0;
+	/// Álló, két gépes elrendezés (csak ahol a lap támogatja, pl. Guition JC8012); újraindítás után érvényes
+	bool portraitLayout = false;
+	/// Álló módban a felső helyre kerülő gép NAME-je (0 = nincs kiválasztva)
+	std::uint64_t topWorkingSetName = 0;
 };
 
 /// A globális beállítás példány

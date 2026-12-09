@@ -147,7 +147,7 @@ void VtRenderer::rebuild()
 		imageCacheBytes = 0;
 	}
 
-	auto workingSet = server.active_working_set();
+	auto workingSet = workingSetSource ? workingSetSource() : server.active_working_set();
 	if ((nullptr == workingSet) || !server.is_ready(workingSet))
 	{
 		clear();
@@ -155,7 +155,7 @@ void VtRenderer::rebuild()
 	}
 
 	const std::uint32_t now = lv_tick_get();
-	const std::uint16_t maskId = server.active_mask_id();
+	const std::uint16_t maskId = server.mask_id_of(workingSet);
 	auto mask = workingSet->get_object_by_id(maskId);
 	const bool maskValid = (nullptr != mask) && ((ObjectType::DataMask == mask->get_object_type()) || (ObjectType::AlarmMask == mask->get_object_type()));
 
@@ -221,7 +221,7 @@ void VtRenderer::rebuild()
 	}
 
 	// Softkey-ek: ritkán változnak, egyben frissülnek, ha bármi változott bennük
-	const std::uint16_t softKeyMaskId = server.active_soft_key_mask_id();
+	const std::uint16_t softKeyMaskId = server.soft_key_mask_id_of(workingSet);
 	if (softKeyMaskId != lastSoftKeyMask)
 	{
 		softKeyPage = 0;

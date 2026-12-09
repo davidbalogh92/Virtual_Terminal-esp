@@ -80,6 +80,7 @@ A kommunikáció és a kódkommentek magyarul.
   „Kijelző fejjel lefelé”), GSL3680 érintés (firmware I2C-n), ES8311 (helyi esp_codec_dev), CAN külső
   SN65HVD230-on TX 46 / RX 45 (EXTEND1 FPC), 16 MB flash (`partitions_jc8012.csv`, `config/jc8012.defaults`).
   Panel változat (V1/V2) és érintés tükrözés NVS-ben, a weboldal `/board` címén állítható.
+- Álló, két gépes mód (csak JC8012): `vt_layout::configure(portrait)` induláskor, két panel, két `VtRenderer` (`set_source`), a panelek kiosztása `UiShell::assign_panes()`; előnézet: `--portrait --second <pool2>`.
 
 ## Lap adatok (Waveshare 7B)
 

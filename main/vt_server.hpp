@@ -79,6 +79,10 @@ public:
 	/// Az aktív maskhoz tartozó softkey mask azonosítója
 	std::uint16_t active_soft_key_mask_id() const;
 
+	/// Egy tetszőleges gép éppen mutatott (data/alarm) maszkja és softkey maszkja (álló, két gépes mód)
+	std::uint16_t mask_id_of(const WorkingSetPtr &workingSet) const;
+	std::uint16_t soft_key_mask_id_of(const WorkingSetPtr &workingSet) const;
+
 	/// Softkey vagy Button lenyomás / felengedés
 	void press_key(std::uint16_t objectId, bool isSoftKey);
 	void release_key(std::uint16_t objectId, bool isSoftKey);

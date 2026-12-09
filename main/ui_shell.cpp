@@ -110,12 +110,33 @@ void UiShell::create()
 
 	create_vt_area(screen);
 	create_settings(screen);
-	create_sidebar(screen);
+	if (vt_layout::PORTRAIT)
+	{
+		create_bottom_bar(screen);
+	}
+	else
+	{
+		create_sidebar(screen);
+	}
 
 	renderer.set_areas(maskArea, softKeyArea);
 	renderer.onInputRequested = [this](std::uint16_t objectId, isobus::VirtualTerminalObjectType type) {
 		input.open(objectId, type);
 	};
+	if (vt_layout::PORTRAIT)
+	{
+		// Két megjelenítő: mindegyik a saját panelje gépét rajzolja
+		renderer.set_source([this]() {
+			return panes[0].workingSet;
+		});
+		secondRenderer = std::make_unique<VtRenderer>(server);
+		secondRenderer->set_areas(panes[1].mask, panes[1].softKeys);
+		secondRenderer->set_source([this]() {
+			return panes[1].workingSet;
+		});
+		secondRenderer->onInputRequested = renderer.onInputRequested;
+		update_pane_overlays();
+	}
 
 	lv_timer_create(on_timer, 50, this);
 	refresh_status();
@@ -168,8 +189,14 @@ void UiShell::create_sidebar(lv_obj_t *screen)
 	lv_obj_add_event_cb(brightnessSlider, on_brightness, LV_EVENT_VALUE_CHANGED, this);
 }
 
+int UiShell::tile_size() const
+{
+	return vt_layout::PORTRAIT ? 68 : TILE_SIZE;
+}
+
 void UiShell::refresh_sidebar()
 {
+	const int TILE_SIZE = tile_size();
 	lv_obj_clean(workingSetList);
 	tileWorkingSets.clear();
 
@@ -268,29 +295,288 @@ void UiShell::refresh_sidebar()
 	}
 }
 
+// ---- Álló, két gépes mód -------------------------------------------------------------------
+
+void UiShell::create_bottom_bar(lv_obj_t *screen)
+{
+	sidebar = plain(screen);
+	lv_obj_set_pos(sidebar, 0, vt_layout::SCREEN_H - vt_layout::BAR_H);
+	lv_obj_set_size(sidebar, vt_layout::SCREEN_W, vt_layout::BAR_H);
+	lv_obj_set_style_bg_color(sidebar, COLOUR_SIDEBAR, 0);
+	lv_obj_set_style_bg_opa(sidebar, LV_OPA_COVER, 0);
+
+	settingsButton = lv_button_create(sidebar);
+	lv_obj_set_size(settingsButton, 84, 64);
+	lv_obj_align(settingsButton, LV_ALIGN_LEFT_MID, 8, 0);
+	lv_obj_set_style_bg_color(settingsButton, lv_color_make(0x35, 0x3d, 0x48), 0);
+	lv_obj_t *gear = lv_label_create(settingsButton);
+	lv_label_set_text(gear, LV_SYMBOL_SETTINGS);
+	lv_obj_set_style_text_font(gear, &lv_font_montserrat_36, 0);
+	lv_obj_center(gear);
+	lv_obj_add_event_cb(settingsButton, on_settings_button, LV_EVENT_CLICKED, this);
+
+	// Csere: a két panel gépe helyet cserél (a felső megmarad újraindítás után is)
+	lv_obj_t *swap = lv_button_create(sidebar);
+	lv_obj_set_size(swap, 64, 64);
+	lv_obj_align(swap, LV_ALIGN_LEFT_MID, 100, 0);
+	lv_obj_set_style_bg_color(swap, lv_color_make(0x35, 0x3d, 0x48), 0);
+	lv_obj_t *arrows = text(swap, "\xE2\x87\x85", 34, COLOUR_TEXT, true); // ⇅
+	lv_obj_center(arrows);
+	lv_obj_add_event_cb(swap, on_swap_panes, LV_EVENT_CLICKED, this);
+
+	workingSetList = plain(sidebar);
+	lv_obj_set_pos(workingSetList, 176, 0);
+	lv_obj_set_size(workingSetList, vt_layout::SCREEN_W - 176 - 220, vt_layout::BAR_H);
+	lv_obj_set_flex_flow(workingSetList, LV_FLEX_FLOW_ROW);
+	lv_obj_set_flex_align(workingSetList, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+	lv_obj_set_style_pad_column(workingSetList, 8, 0);
+	lv_obj_add_flag(workingSetList, LV_OBJ_FLAG_SCROLLABLE);
+	lv_obj_set_scroll_dir(workingSetList, LV_DIR_HOR);
+
+	lv_obj_t *sun = text(sidebar, "\xE2\x98\x80", 28, COLOUR_DIM); // ☀
+	lv_obj_align(sun, LV_ALIGN_RIGHT_MID, -180, 0);
+
+	brightnessSlider = lv_slider_create(sidebar);
+	lv_slider_set_range(brightnessSlider, 5, 100);
+	lv_slider_set_value(brightnessSlider, app_settings().brightnessPercent, LV_ANIM_OFF);
+	lv_obj_set_size(brightnessSlider, 150, 24);
+	lv_obj_align(brightnessSlider, LV_ALIGN_RIGHT_MID, -16, 0);
+	lv_obj_set_style_bg_color(brightnessSlider, COLOUR_ACCENT, LV_PART_INDICATOR);
+	lv_obj_set_style_bg_color(brightnessSlider, lv_color_white(), LV_PART_KNOB);
+	lv_obj_set_ext_click_area(brightnessSlider, 20);
+	lv_obj_add_event_cb(brightnessSlider, on_brightness, LV_EVENT_VALUE_CHANGED, this);
+}
+
+void UiShell::create_pane(int index)
+{
+	Pane &pane = panes[static_cast<std::size_t>(index)];
+	pane.root = plain(vtArea);
+	lv_obj_set_pos(pane.root, 0, index * vt_layout::PANE_H);
+	lv_obj_set_size(pane.root, vt_layout::PANE_W, vt_layout::PANE_H);
+
+	pane.mask = plain(pane.root);
+	lv_obj_set_size(pane.mask, vt_layout::MASK_SIZE, vt_layout::MASK_SIZE);
+	lv_obj_set_style_bg_color(pane.mask, lv_color_black(), 0);
+	lv_obj_set_style_bg_opa(pane.mask, LV_OPA_COVER, 0);
+
+	pane.softKeys = plain(pane.root);
+	lv_obj_set_pos(pane.softKeys, vt_layout::MASK_SIZE, 0);
+	lv_obj_set_size(pane.softKeys, vt_layout::SOFTKEY_W, vt_layout::PANE_H);
+	lv_obj_set_style_bg_color(pane.softKeys, lv_color_make(0x30, 0x30, 0x30), 0);
+	lv_obj_set_style_bg_opa(pane.softKeys, LV_OPA_COVER, 0);
+
+	pane.empty = text(pane.root, "Nincs több gép", 24, COLOUR_DIM);
+	lv_obj_center(pane.empty);
+
+	// A nem aktív panel takarása: halványítja, és érintésre a gépet aktívvá teszi
+	pane.cover = plain(pane.root);
+	lv_obj_set_size(pane.cover, vt_layout::PANE_W, vt_layout::PANE_H);
+	lv_obj_set_style_bg_color(pane.cover, lv_color_black(), 0);
+	lv_obj_set_style_bg_opa(pane.cover, LV_OPA_40, 0);
+	lv_obj_add_flag(pane.cover, LV_OBJ_FLAG_CLICKABLE);
+	lv_obj_set_user_data(pane.cover, reinterpret_cast<void *>(static_cast<std::uintptr_t>(index)));
+	lv_obj_add_event_cb(pane.cover, on_pane_cover, LV_EVENT_CLICKED, this);
+	lv_obj_add_flag(pane.cover, LV_OBJ_FLAG_HIDDEN);
+
+	// Az aktív panel kerete
+	pane.frame = plain(pane.root);
+	lv_obj_set_size(pane.frame, vt_layout::PANE_W, vt_layout::PANE_H);
+	lv_obj_set_style_border_color(pane.frame, COLOUR_ACCENT, 0);
+	lv_obj_set_style_border_width(pane.frame, 4, 0);
+	lv_obj_set_style_bg_opa(pane.frame, LV_OPA_TRANSP, 0);
+	lv_obj_remove_flag(pane.frame, LV_OBJ_FLAG_CLICKABLE);
+	lv_obj_add_flag(pane.frame, LV_OBJ_FLAG_HIDDEN);
+}
+
+void UiShell::assign_panes()
+{
+	auto selectable = [this](const EspVtServer::WorkingSetPtr &ws) {
+		if ((nullptr == ws) || !server.is_ready(ws) || (nullptr == ws->get_working_set_object()))
+		{
+			return false;
+		}
+		return std::static_pointer_cast<isobus::WorkingSet>(ws->get_working_set_object())->get_selectable();
+	};
+	auto name_of = [](const EspVtServer::WorkingSetPtr &ws) -> std::uint64_t {
+		return (nullptr != ws->get_control_function()) ? ws->get_control_function()->get_NAME().get_full_name() : 0u;
+	};
+	auto shown = [this](const EspVtServer::WorkingSetPtr &ws) {
+		return (ws == panes[0].workingSet) || (ws == panes[1].workingSet);
+	};
+
+	bool changed = false;
+	for (auto &pane : panes)
+	{
+		if ((nullptr != pane.workingSet) && !selectable(pane.workingSet))
+		{
+			pane.workingSet.reset();
+			changed = true;
+		}
+	}
+
+	// Az aktív gép mindig látszik: ha nincs panelen, a másik (nem a legutóbb aktív) panel helyére kerül
+	auto active = server.active_working_set();
+	if (selectable(active) && !shown(active))
+	{
+		std::size_t index = 0;
+		if (nullptr == panes[0].workingSet)
+		{
+			index = 0;
+		}
+		else if (nullptr == panes[1].workingSet)
+		{
+			index = 1;
+		}
+		else
+		{
+			index = (panes[0].workingSet == lastShownActive) ? 1u : 0u;
+		}
+		panes[index].workingSet = active;
+		changed = true;
+	}
+	if (selectable(active))
+	{
+		lastShownActive = active;
+	}
+
+	// Üres panel: a többi kiválasztható gép közül
+	for (const auto &ws : server.working_sets())
+	{
+		if (!selectable(ws) || shown(ws))
+		{
+			continue;
+		}
+		for (auto &pane : panes)
+		{
+			if (nullptr == pane.workingSet)
+			{
+				pane.workingSet = ws;
+				changed = true;
+				break;
+			}
+		}
+	}
+
+	// A kezelő által felülre választott gép felül marad
+	const std::uint64_t topName = app_settings().topWorkingSetName;
+	if ((0u != topName) && (nullptr != panes[1].workingSet) && (name_of(panes[1].workingSet) == topName) &&
+	    ((nullptr == panes[0].workingSet) || (name_of(panes[0].workingSet) != topName)))
+	{
+		std::swap(panes[0].workingSet, panes[1].workingSet);
+		changed = true;
+	}
+
+	if (changed)
+	{
+		server.needRedraw = true;
+		overlaysValid = false;
+	}
+	if (!overlaysValid || (overlayActive != active))
+	{
+		update_pane_overlays();
+	}
+}
+
+void UiShell::update_pane_overlays()
+{
+	const auto active = server.active_working_set();
+	for (auto &pane : panes)
+	{
+		if (nullptr == pane.root)
+		{
+			continue;
+		}
+		const bool filled = (nullptr != pane.workingSet);
+		const bool isActive = filled && (pane.workingSet == active);
+		if (filled && !isActive)
+		{
+			lv_obj_remove_flag(pane.cover, LV_OBJ_FLAG_HIDDEN);
+		}
+		else
+		{
+			lv_obj_add_flag(pane.cover, LV_OBJ_FLAG_HIDDEN);
+		}
+		if (isActive)
+		{
+			lv_obj_remove_flag(pane.frame, LV_OBJ_FLAG_HIDDEN);
+		}
+		else
+		{
+			lv_obj_add_flag(pane.frame, LV_OBJ_FLAG_HIDDEN);
+		}
+		if (filled)
+		{
+			lv_obj_add_flag(pane.empty, LV_OBJ_FLAG_HIDDEN);
+		}
+		else
+		{
+			lv_obj_remove_flag(pane.empty, LV_OBJ_FLAG_HIDDEN);
+		}
+	}
+	overlayActive = active;
+	overlaysValid = true;
+}
+
+void UiShell::on_pane_cover(lv_event_t *event)
+{
+	auto *self = static_cast<UiShell *>(lv_event_get_user_data(event));
+	auto *cover = static_cast<lv_obj_t *>(lv_event_get_current_target(event));
+	const auto index = static_cast<std::size_t>(reinterpret_cast<std::uintptr_t>(lv_obj_get_user_data(cover)));
+	if (index >= self->panes.size())
+	{
+		return;
+	}
+	std::lock_guard<std::recursive_mutex> lock(self->server.mutex());
+	self->server.activate(self->panes[index].workingSet);
+	self->update_pane_overlays();
+}
+
+void UiShell::on_swap_panes(lv_event_t *event)
+{
+	auto *self = static_cast<UiShell *>(lv_event_get_user_data(event));
+	std::lock_guard<std::recursive_mutex> lock(self->server.mutex());
+	std::swap(self->panes[0].workingSet, self->panes[1].workingSet);
+	const auto &top = self->panes[0].workingSet;
+	app_settings().topWorkingSetName = ((nullptr != top) && (nullptr != top->get_control_function())) ? top->get_control_function()->get_NAME().get_full_name() : 0u;
+	self->pending.topWorkingSetName = app_settings().topWorkingSetName;
+	app_settings_save();
+	self->server.needRedraw = true;
+	self->update_pane_overlays();
+}
+
 // ---- VT terület -------------------------------------------------------------------------
 
 void UiShell::create_vt_area(lv_obj_t *screen)
 {
 	vtArea = plain(screen);
-	lv_obj_set_pos(vtArea, vt_layout::SIDEBAR_W, 0);
-	lv_obj_set_size(vtArea, vt_layout::SCREEN_W - vt_layout::SIDEBAR_W, vt_layout::SCREEN_H);
+	lv_obj_set_pos(vtArea, vt_layout::CONTENT_X, vt_layout::CONTENT_Y);
+	lv_obj_set_size(vtArea, vt_layout::CONTENT_W, vt_layout::CONTENT_H);
 
-	maskArea = plain(vtArea);
-	lv_obj_set_pos(maskArea, 0, 0);
-	lv_obj_set_size(maskArea, vt_layout::MASK_SIZE, vt_layout::MASK_SIZE);
-	lv_obj_set_style_bg_color(maskArea, lv_color_black(), 0);
-	lv_obj_set_style_bg_opa(maskArea, LV_OPA_COVER, 0);
+	if (vt_layout::PORTRAIT)
+	{
+		create_pane(0);
+		create_pane(1);
+		maskArea = panes[0].mask;
+		softKeyArea = panes[0].softKeys;
+	}
+	else
+	{
+		maskArea = plain(vtArea);
+		lv_obj_set_pos(maskArea, 0, 0);
+		lv_obj_set_size(maskArea, vt_layout::MASK_SIZE, vt_layout::MASK_SIZE);
+		lv_obj_set_style_bg_color(maskArea, lv_color_black(), 0);
+		lv_obj_set_style_bg_opa(maskArea, LV_OPA_COVER, 0);
 
-	softKeyArea = plain(vtArea);
-	lv_obj_set_pos(softKeyArea, vt_layout::MASK_SIZE, 0);
-	lv_obj_set_size(softKeyArea, vt_layout::SOFTKEY_W, vt_layout::SCREEN_H);
-	lv_obj_set_style_bg_color(softKeyArea, lv_color_make(0x30, 0x30, 0x30), 0);
-	lv_obj_set_style_bg_opa(softKeyArea, LV_OPA_COVER, 0);
+		softKeyArea = plain(vtArea);
+		lv_obj_set_pos(softKeyArea, vt_layout::MASK_SIZE, 0);
+		lv_obj_set_size(softKeyArea, vt_layout::SOFTKEY_W, vt_layout::PANE_H);
+		lv_obj_set_style_bg_color(softKeyArea, lv_color_make(0x30, 0x30, 0x30), 0);
+		lv_obj_set_style_bg_opa(softKeyArea, LV_OPA_COVER, 0);
+	}
 
 	// Állapot panel, amikor nincs aktív gép
 	statusPanel = plain(vtArea);
-	lv_obj_set_size(statusPanel, vt_layout::SCREEN_W - vt_layout::SIDEBAR_W, vt_layout::SCREEN_H);
+	lv_obj_set_size(statusPanel, vt_layout::CONTENT_W, vt_layout::CONTENT_H);
 	lv_obj_set_style_bg_color(statusPanel, lv_color_make(0x10, 0x13, 0x17), 0);
 	lv_obj_set_style_bg_opa(statusPanel, LV_OPA_COVER, 0);
 
@@ -402,8 +688,8 @@ lv_obj_t *UiShell::add_textarea(lv_obj_t *section, const char *label, const std:
 void UiShell::create_settings(lv_obj_t *screen)
 {
 	settingsView = lv_obj_create(screen);
-	lv_obj_set_pos(settingsView, vt_layout::SIDEBAR_W, 0);
-	lv_obj_set_size(settingsView, vt_layout::SCREEN_W - vt_layout::SIDEBAR_W, vt_layout::SCREEN_H);
+	lv_obj_set_pos(settingsView, vt_layout::CONTENT_X, vt_layout::CONTENT_Y);
+	lv_obj_set_size(settingsView, vt_layout::CONTENT_W, vt_layout::CONTENT_H);
 	lv_obj_set_style_bg_color(settingsView, lv_color_make(0x14, 0x17, 0x1c), 0);
 	lv_obj_set_style_border_width(settingsView, 0, 0);
 	lv_obj_set_style_radius(settingsView, 0, 0);
@@ -435,6 +721,10 @@ void UiShell::create_settings(lv_obj_t *screen)
 	if (pending.showSplash)
 	{
 		lv_obj_add_state(splashSwitch, LV_STATE_CHECKED);
+	}
+	if (board::display_rotation_supported())
+	{
+		layoutDropdown = add_dropdown(terminal, "Elrendezés", "Fekvő - 1 gép\nÁlló - 2 gép", pending.portraitLayout ? 1u : 0u);
 	}
 	if (board::display_rotation_supported())
 	{
@@ -554,7 +844,7 @@ void UiShell::create_settings(lv_obj_t *screen)
 
 	// Billentyűzet a szövegmezőkhöz (a képernyő alján, csak szerkesztéskor)
 	keyboard = lv_keyboard_create(lv_layer_top());
-	lv_obj_set_size(keyboard, vt_layout::SCREEN_W - vt_layout::SIDEBAR_W, 280);
+	lv_obj_set_size(keyboard, vt_layout::CONTENT_W, 280);
 	lv_obj_align(keyboard, LV_ALIGN_BOTTOM_RIGHT, 0, 0);
 	lv_obj_set_style_text_font(keyboard, &lv_font_montserrat_28, 0);
 	lv_obj_add_flag(keyboard, LV_OBJ_FLAG_HIDDEN);
@@ -719,7 +1009,12 @@ void UiShell::tick()
 		refresh_sidebar();
 	}
 
-	const bool hasActive = (nullptr != server.active_working_set()) && server.is_ready(server.active_working_set());
+	if (vt_layout::PORTRAIT)
+	{
+		assign_panes();
+	}
+	const bool hasActive = vt_layout::PORTRAIT ? ((nullptr != panes[0].workingSet) || (nullptr != panes[1].workingSet))
+	                                           : ((nullptr != server.active_working_set()) && server.is_ready(server.active_working_set()));
 	if (hasActive != hadActiveWorkingSet)
 	{
 		hadActiveWorkingSet = hasActive;
@@ -731,6 +1026,10 @@ void UiShell::tick()
 		{
 			lv_obj_remove_flag(statusPanel, LV_OBJ_FLAG_HIDDEN);
 			renderer.clear();
+			if (secondRenderer)
+			{
+				secondRenderer->clear();
+			}
 		}
 		server.needRedraw = true;
 	}
@@ -755,11 +1054,15 @@ void UiShell::tick()
 		server.needRedraw = false;
 		lastRebuildMs = now;
 		renderer.rebuild();
+		if (secondRenderer)
+		{
+			secondRenderer->rebuild();
+		}
 		lastRebuildDurationMs = lv_tick_get() - now;
 		rebuildCount++;
 		rebuildTotalMs += lastRebuildDurationMs;
 		rebuildMaxMs = std::max(rebuildMaxMs, lastRebuildDurationMs);
-		rebuildCreated += renderer.last_created_count();
+		rebuildCreated += renderer.last_created_count() + (secondRenderer ? secondRenderer->last_created_count() : 0u);
 	}
 	if ((now - lastRebuildLogMs) >= 10000u)
 	{
@@ -897,6 +1200,10 @@ void UiShell::on_save_restart(lv_event_t *event)
 	}
 	s.vtFunctionInstance = static_cast<std::uint8_t>(lv_dropdown_get_selected(self->instanceDropdown));
 	s.canTiming = static_cast<std::uint8_t>(lv_dropdown_get_selected(self->canTimingDropdown));
+	if (nullptr != self->layoutDropdown)
+	{
+		s.portraitLayout = (1u == lv_dropdown_get_selected(self->layoutDropdown));
+	}
 	s.wifiMode = static_cast<WifiMode>(lv_dropdown_get_selected(self->wifiDropdown));
 	s.apPassword = lv_textarea_get_text(self->apPasswordArea);
 	s.staSsid = lv_textarea_get_text(self->staSsidArea);
@@ -945,7 +1252,7 @@ void UiShell::on_delete_all_pools(lv_event_t *event)
 void UiShell::on_open_aux(lv_event_t *event)
 {
 	auto *self = static_cast<UiShell *>(lv_event_get_user_data(event));
-	self->aux.open(lv_screen_active(), vt_layout::SIDEBAR_W, 0, vt_layout::SCREEN_W - vt_layout::SIDEBAR_W, vt_layout::SCREEN_H);
+	self->aux.open(lv_screen_active(), vt_layout::CONTENT_X, vt_layout::CONTENT_Y, vt_layout::CONTENT_W, vt_layout::CONTENT_H);
 }
 
 void UiShell::on_volume(lv_event_t *event)

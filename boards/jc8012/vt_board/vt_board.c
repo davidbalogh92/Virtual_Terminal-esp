@@ -74,6 +74,7 @@ static lv_display_t *s_display;
 static bool s_touchOk;
 static uint8_t s_touchFlags;
 static bool s_flipped;
+static bool s_portrait;
 
 /* ---- Beállítások (NVS) ----------------------------------------------------------------------- */
 
@@ -333,7 +334,18 @@ static void flush(lv_display_t *display, const lv_area_t *area, uint8_t *pixels)
 	lv_display_rotate_area(display, &target);
 	const uint32_t targetStride = PANEL_W * PANEL_BYTES_PER_PIXEL;
 	uint8_t *destination = s_frameBuffer + ((size_t)target.y1 * targetStride) + ((size_t)target.x1 * PANEL_BYTES_PER_PIXEL);
-	lv_draw_sw_rotate(pixels, destination, width, height, sourceStride, targetStride, lv_display_get_rotation(display), LV_COLOR_FORMAT_RGB565);
+	const lv_display_rotation_t rot = lv_display_get_rotation(display);
+	if (LV_DISPLAY_ROTATION_0 == rot)
+	{
+		for (int32_t row = 0; row < height; row++) /* álló mód: nincs forgatás, csak másolás */
+		{
+			memcpy(destination + (size_t)row * targetStride, pixels + (size_t)row * sourceStride, (size_t)width * PANEL_BYTES_PER_PIXEL);
+		}
+	}
+	else
+	{
+		lv_draw_sw_rotate(pixels, destination, width, height, sourceStride, targetStride, rot, LV_COLOR_FORMAT_RGB565);
+	}
 	esp_cache_msync(s_frameBuffer + ((size_t)target.y1 * targetStride), (size_t)lv_area_get_height(&target) * targetStride,
 	                ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
 	lv_display_flush_ready(display);
@@ -376,13 +388,19 @@ static void lvgl_task(void *arg)
 	}
 }
 
+/* Fekvő: 90° (fejjel lefelé 270°); álló: 0° (fejjel lefelé 180°) */
 static lv_display_rotation_t rotation(bool flipped)
 {
+	if (s_portrait)
+	{
+		return flipped ? LV_DISPLAY_ROTATION_180 : LV_DISPLAY_ROTATION_0;
+	}
 	return flipped ? LV_DISPLAY_ROTATION_270 : LV_DISPLAY_ROTATION_90;
 }
 
-bool vt_board_display_start(void)
+bool vt_board_display_start(bool portrait)
 {
+	s_portrait = portrait;
 	backlight_start();
 	if (!panel_start())
 	{
@@ -420,7 +438,8 @@ bool vt_board_display_start(void)
 		return false;
 	}
 	vt_board_set_brightness(100);
-	ESP_LOGI(TAG, "Kijelző kész: 1280x800 (%s), érintés: %s", s_flipped ? "270°" : "90°", s_touchOk ? "rendben" : "HIBA");
+	ESP_LOGI(TAG, "Kijelző kész: %s, %s, érintés: %s", s_portrait ? "álló 800x1280" : "fekvő 1280x800", s_flipped ? "fejjel lefelé" : "normál",
+	         s_touchOk ? "rendben" : "HIBA");
 	return true;
 }
 

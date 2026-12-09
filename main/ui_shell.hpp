@@ -10,7 +10,9 @@
 #include "vt_renderer.hpp"
 #include "vt_server.hpp"
 
+#include <array>
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 class UiShell
@@ -26,6 +28,11 @@ public:
 
 private:
 	void create_sidebar(lv_obj_t *screen);
+	void create_bottom_bar(lv_obj_t *screen); ///< Álló mód: oldalsáv helyett alsó sáv
+	void create_pane(int index); ///< Álló mód: egy gép (maszk + softkey) panel
+	void assign_panes(); ///< Álló mód: melyik gép melyik panelen (mutex alatt)
+	void update_pane_overlays();
+	int tile_size() const;
 	void create_vt_area(lv_obj_t *screen);
 	void create_settings(lv_obj_t *screen);
 
@@ -57,6 +64,8 @@ private:
 	static void on_sd_switch(lv_event_t *event);
 	static void on_sd_delete(lv_event_t *event);
 	static void on_sd_format(lv_event_t *event);
+	static void on_pane_cover(lv_event_t *event);
+	static void on_swap_panes(lv_event_t *event);
 	void update_sd_info();
 
 	EspVtServer &server;
@@ -80,6 +89,23 @@ private:
 	lv_obj_t *statusLabel = nullptr;
 	lv_obj_t *identifyOverlay = nullptr;
 
+	// Álló, két gépes mód
+	struct Pane
+	{
+		lv_obj_t *root = nullptr;
+		lv_obj_t *mask = nullptr;
+		lv_obj_t *softKeys = nullptr;
+		lv_obj_t *cover = nullptr; ///< A nem aktív panelt takarja: érintésre aktívvá teszi
+		lv_obj_t *frame = nullptr; ///< Az aktív panel kerete
+		lv_obj_t *empty = nullptr; ///< "Nincs gép" felirat
+		EspVtServer::WorkingSetPtr workingSet;
+	};
+	std::array<Pane, 2> panes{};
+	std::unique_ptr<VtRenderer> secondRenderer;
+	EspVtServer::WorkingSetPtr lastShownActive;
+	EspVtServer::WorkingSetPtr overlayActive;
+	bool overlaysValid = false;
+
 	// Beállítások
 	lv_obj_t *settingsView = nullptr;
 	lv_obj_t *keyboard = nullptr;
@@ -87,6 +113,7 @@ private:
 	lv_obj_t *languageDropdown = nullptr;
 	lv_obj_t *instanceDropdown = nullptr;
 	lv_obj_t *canTimingDropdown = nullptr;
+	lv_obj_t *layoutDropdown = nullptr;
 	lv_obj_t *wifiDropdown = nullptr;
 	lv_obj_t *apPasswordArea = nullptr;
 	lv_obj_t *staSsidArea = nullptr;

@@ -16,8 +16,8 @@ namespace board
 	constexpr int SCREEN_HEIGHT = 600;
 #endif
 
-	/// Kijelző + érintő + LVGL indítása. true ha sikerült.
-	bool display_start();
+	/// Kijelző + érintő + LVGL indítása. true ha sikerült. portrait: álló elrendezés (ahol támogatott)
+	bool display_start(bool portrait = false);
 
 	/// Háttérvilágítás 0..100 %
 	void set_brightness(std::uint8_t percent);

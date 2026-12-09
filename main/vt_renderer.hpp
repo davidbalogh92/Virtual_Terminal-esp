@@ -31,6 +31,13 @@ public:
 
 	void set_areas(lv_obj_t *maskArea, lv_obj_t *softKeyArea);
 
+	/// Melyik gépet rajzolja (álló, két gépes mód); alapból az aktívat.
+	/// Érintést csak az aktív gép kap (a nem aktív panelt a UiShell takarja le).
+	void set_source(std::function<WorkingSetPtr()> source)
+	{
+		workingSetSource = std::move(source);
+	}
+
 	/// A teljes aktív maszk + softkey sor újrarajzolása
 	void rebuild();
 
@@ -147,6 +154,7 @@ private:
 	static void on_canvas_deleted(lv_event_t *event);
 
 	EspVtServer &server;
+	std::function<WorkingSetPtr()> workingSetSource;
 	lv_obj_t *maskArea = nullptr;
 	lv_obj_t *softKeyArea = nullptr;
 	std::map<ImageKey, std::shared_ptr<ImageBuffer>> imageCache;

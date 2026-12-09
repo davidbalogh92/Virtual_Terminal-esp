@@ -4,6 +4,7 @@
 // → felület → Wi-Fi/OTA. Ha minden elindult, a firmware "jónak" jelöli magát (OTA visszaállás védelem).
 #include "app_settings.hpp"
 #include "board.hpp"
+#include "vt_layout.hpp"
 #include "isobus_task.hpp"
 #include "net.h"
 #include "ui_shell.hpp"
@@ -110,6 +111,11 @@ namespace
 		lv_obj_set_size(root, lv_pct(100), lv_pct(100));
 		lv_obj_t *image = lv_image_create(root);
 		lv_image_set_src(image, &descriptor);
+		if (vt_layout::SCREEN_W < static_cast<int>(SPLASH_WIDTH))
+		{
+			// Álló képernyőn kicsinyítve, hogy a teljes kép látsszon (256 = 1:1)
+			lv_image_set_scale(image, static_cast<std::uint32_t>(256 * vt_layout::SCREEN_W / static_cast<int>(SPLASH_WIDTH)));
+		}
 		lv_obj_center(image);
 
 		lv_obj_t *version = lv_label_create(root);
@@ -138,7 +144,10 @@ extern "C" void app_main()
 	mount_storage();
 	static VtStorage storage(STORAGE_MOUNT);
 
-	const bool displayOk = board::display_start();
+	// Elrendezés: álló (két gép) csak ott, ahol a lap támogatja; a VT szerver is ebből jelenti a méreteket
+	const bool portrait = board::display_rotation_supported() && settings.portraitLayout;
+	vt_layout::configure(portrait);
+	const bool displayOk = board::display_start(portrait);
 	board::set_brightness(settings.brightnessPercent);
 
 	// A Wi-Fi társprocesszor (SDIO) indítása az ISOBUS előtt: az SDIO meghajtó belső DMA memóriát

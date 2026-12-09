@@ -15,8 +15,9 @@ const char *vt_board_name(void)
 	return "Waveshare 7B";
 }
 
-bool vt_board_display_start(void)
+bool vt_board_display_start(bool portrait)
 {
+	(void)portrait; /* csak fekvő */
 	bsp_display_cfg_t cfg = {
 		.lv_adapter_cfg = ESP_LV_ADAPTER_DEFAULT_CONFIG(),
 		.rotation = ESP_LV_ADAPTER_ROTATE_0,

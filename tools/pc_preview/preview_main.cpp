@@ -24,9 +24,9 @@
 
 namespace
 {
-	constexpr int W = vt_layout::SCREEN_W;
-	constexpr int H = vt_layout::SCREEN_H;
-	std::vector<std::uint8_t> frameBuffer(static_cast<std::size_t>(W) * H * 4);
+	int W = 0;
+	int H = 0;
+	std::vector<std::uint8_t> frameBuffer;
 
 	void flush(lv_display_t *display, const lv_area_t *, std::uint8_t *)
 	{
@@ -187,12 +187,14 @@ int main(int argc, char **argv)
 	bool incrementalTest = false;
 	if (argc < 3)
 	{
-		std::printf("Használat: %s <pool.iop> <kimenet.bmp> [maszk_id] [--shell|--settings]\n", argv[0]);
+		std::printf("Használat: %s <pool.iop> <kimenet.bmp> [maszk_id] [--shell|--settings] [--portrait]\n", argv[0]);
 		return 1;
 	}
 	bool shellMode = false;
 	bool settingsMode = false;
 	bool auxMode = false;
+	bool portraitMode = false;
+	const char *secondPool = nullptr;
 	const char *maskArgument = nullptr;
 	for (int i = 3; i < argc; i++)
 	{
@@ -200,6 +202,16 @@ int main(int argc, char **argv)
 		if (argument == "--incremental-test")
 		{
 			incrementalTest = true;
+			continue;
+		}
+		if (("--second" == argument) && ((i + 1) < argc))
+		{
+			secondPool = argv[++i];
+			continue;
+		}
+		if ("--portrait" == argument)
+		{
+			portraitMode = true;
 			continue;
 		}
 		if ("--shell" == argument)
@@ -229,6 +241,11 @@ int main(int argc, char **argv)
 		std::printf("Nem olvasható: %s\n", argv[1]);
 		return 1;
 	}
+
+	vt_layout::configure(portraitMode);
+	W = vt_layout::SCREEN_W;
+	H = vt_layout::SCREEN_H;
+	frameBuffer.assign(static_cast<std::size_t>(W) * H * 4, 0);
 
 	lv_init();
 	lv_display_t *display = lv_display_create(W, H);
@@ -284,6 +301,21 @@ int main(int argc, char **argv)
 	}
 	std::printf("Aktív maszk: %u\n", static_cast<unsigned>(workingSetObject->get_active_mask()));
 
+	if (nullptr != secondPool)
+	{
+		// Második gép (álló, két gépes elrendezés kipróbálásához); az első marad aktív
+		std::ifstream secondInput(secondPool, std::ios::binary);
+		std::vector<std::uint8_t> secondData((std::istreambuf_iterator<char>(secondInput)), std::istreambuf_iterator<char>());
+		auto second = std::make_shared<isobus::VirtualTerminalServerManagedWorkingSet>(nullptr);
+		second->add_iop_raw_data(secondData);
+		second->start_parsing_thread();
+		while (isobus::VirtualTerminalServerManagedWorkingSet::ObjectPoolProcessingThreadState::Running == second->get_object_pool_processing_state())
+		{
+			std::this_thread::sleep_for(std::chrono::milliseconds(5));
+		}
+		second->join_parsing_thread();
+		server.show_offline(second);
+	}
 	server.show_offline(workingSet);
 
 	if (shellMode)
@@ -300,7 +332,7 @@ int main(int argc, char **argv)
 		if (auxMode)
 		{
 			shell.show_settings(true);
-			auxScreen.open(lv_screen_active(), 112, 0, 912, 600);
+			auxScreen.open(lv_screen_active(), vt_layout::CONTENT_X, vt_layout::CONTENT_Y, vt_layout::CONTENT_W, vt_layout::CONTENT_H);
 		}
 		for (int i = 0; i < 60; i++)
 		{

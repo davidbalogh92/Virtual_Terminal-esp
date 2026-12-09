@@ -5,7 +5,7 @@
 
 namespace board
 {
-	bool display_start()
+	bool display_start(bool)
 	{
 		return true;
 	}
