@@ -6,6 +6,7 @@
 #include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include "esp_heap_caps.h"
 #include <string.h>
 #include <sys/stat.h>
 
@@ -125,7 +126,8 @@ static esp_err_t handle_root(httpd_req_t *req)
 	char buffer[256];
 	httpd_resp_set_type(req, "text/html; charset=utf-8");
 	httpd_resp_sendstr_chunk(req, PAGE_HEAD);
-	snprintf(buffer, sizeof(buffer), "<h1>ISOBUS Virtual Terminal</h1><p>Firmware: %s</p>", s_config.firmware_version);
+	snprintf(buffer, sizeof(buffer), "<h1>ISOBUS Virtual Terminal</h1><p>Firmware: %s</p>"
+	                                 "<p><a href='/board'>Kijelző és érintés beállítás (panel, tükrözés)</a></p>", s_config.firmware_version);
 	httpd_resp_sendstr_chunk(req, buffer);
 	httpd_resp_sendstr_chunk(req, PAGE_OTA);
 	httpd_resp_sendstr_chunk(req, "<h2>Mentett és feltöltött object poolok</h2>"
@@ -380,6 +382,15 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
 	{
 		s_status.connected = true;
 		start_http_server();
+	}
+	else if ((base == WIFI_EVENT) && (id == WIFI_EVENT_AP_STACONNECTED))
+	{
+		ESP_LOGI(TAG, "Eszköz kapcsolódott a hozzáférési ponthoz (szabad belső RAM: %u B)",
+		         (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
+	}
+	else if ((base == WIFI_EVENT) && (id == WIFI_EVENT_AP_STADISCONNECTED))
+	{
+		ESP_LOGI(TAG, "Eszköz levált a hozzáférési pontról");
 	}
 }
 
