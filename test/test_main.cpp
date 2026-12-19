@@ -162,6 +162,21 @@ static void test_storage()
 	CHECK(storage.save(name, label, { 1 }));
 	CHECK(storage.remove_everything());
 	CHECK(storage.list_all().empty());
+
+	// Álló elrendezés: külön pool könyvtár, a fekvő mentései nem látszanak és fordítva
+	CHECK(storage.save(name, label, { 7 }));
+	CHECK(storage.write_file("aux.bin", { 3 }));
+	VtStorage portraitStorage(directory);
+	portraitStorage.set_pool_subdirectory("allo");
+	CHECK(portraitStorage.list_labels(name, 7).empty());
+	CHECK(portraitStorage.list_all().empty());
+	CHECK(portraitStorage.save(name, label, { 8, 8 }));
+	CHECK(portraitStorage.load(name, label) == std::vector<std::uint8_t>({ 8, 8 }));
+	CHECK(storage.load(name, label) == std::vector<std::uint8_t>({ 7 }));
+	CHECK_EQ(storage.list_all().size(), 1u); // az "allo" könyvtár nem kliens
+	CHECK(portraitStorage.read_file("aux.bin") == std::vector<std::uint8_t>({ 3 })); // AUX közös
+	CHECK(portraitStorage.remove_everything());
+	CHECK_EQ(storage.list_all().size(), 1u);
 }
 
 static void test_aux()

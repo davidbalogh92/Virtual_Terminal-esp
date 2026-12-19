@@ -46,9 +46,20 @@ public:
 
 	static std::string name_to_hex(std::uint64_t clientName);
 
+	/// A poolok alkönyvtára a gyökéren belül (üres = maga a gyökér). Más maszkméretnél (pl. álló,
+	/// két gépes elrendezés) a gép a kisebb méretre méretezett poolt tölt fel ugyanazzal a verzió
+	/// címkével, ezért a két méret mentett poolja nem keveredhet.
+	void set_pool_subdirectory(const std::string &subdirectory)
+	{
+		poolSubdirectory = subdirectory;
+	}
+
 private:
 	std::string client_directory(std::uint64_t clientName) const;
 	std::string file_path(std::uint64_t clientName, const std::vector<std::uint8_t> &label) const;
 
+	std::string pool_root() const;
+
 	std::string rootDirectory;
+	std::string poolSubdirectory;
 };

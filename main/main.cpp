@@ -147,6 +147,10 @@ extern "C" void app_main()
 	// Elrendezés: álló (két gép) csak ott, ahol a lap támogatja; a VT szerver is ebből jelenti a méreteket
 	const bool portrait = board::display_rotation_supported() && settings.portraitLayout;
 	vt_layout::configure(portrait);
+	if (portrait)
+	{
+		storage.set_pool_subdirectory("allo"); // más maszkméret → külön mentett poolok
+	}
 	const bool displayOk = board::display_start(portrait);
 	board::set_brightness(settings.brightnessPercent);
 

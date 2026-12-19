@@ -78,9 +78,14 @@ std::string VtStorage::name_to_hex(std::uint64_t clientName)
 	return buffer;
 }
 
+std::string VtStorage::pool_root() const
+{
+	return poolSubdirectory.empty() ? rootDirectory : (rootDirectory + "/" + poolSubdirectory);
+}
+
 std::string VtStorage::client_directory(std::uint64_t clientName) const
 {
-	return rootDirectory + "/" + name_to_hex(clientName);
+	return pool_root() + "/" + name_to_hex(clientName);
 }
 
 std::string VtStorage::file_path(std::uint64_t clientName, const std::vector<std::uint8_t> &label) const
@@ -129,7 +134,7 @@ std::vector<std::uint8_t> VtStorage::load(std::uint64_t clientName, const std::v
 
 bool VtStorage::save(std::uint64_t clientName, const std::vector<std::uint8_t> &label, const std::vector<std::uint8_t> &data)
 {
-	if (label.empty() || !ensure_directory(rootDirectory) || !ensure_directory(client_directory(clientName)))
+	if (label.empty() || !ensure_directory(rootDirectory) || !ensure_directory(pool_root()) || !ensure_directory(client_directory(clientName)))
 	{
 		VT_LOGE(TAG, "Nem hozható létre a könyvtár");
 		return false;
@@ -165,13 +170,13 @@ bool VtStorage::remove_all(std::uint64_t clientName, std::size_t labelLength)
 std::vector<VtStorage::StoredPool> VtStorage::list_all() const
 {
 	std::vector<StoredPool> pools;
-	for (const auto &client : list_directory(rootDirectory, true))
+	for (const auto &client : list_directory(pool_root(), true))
 	{
 		if (16 != client.size())
 		{
-			continue; // pl. "dump"
+			continue; // pl. "dump", "allo"
 		}
-		const std::string dir = rootDirectory + "/" + client;
+		const std::string dir = pool_root() + "/" + client;
 		for (const auto &file : list_directory(dir, false))
 		{
 			if (!ends_with(file, EXTENSION))
