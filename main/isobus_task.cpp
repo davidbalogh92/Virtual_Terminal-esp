@@ -1,5 +1,6 @@
 // ISOBUS indítás és feldolgozó task (lásd isobus_task.hpp)
 #include "isobus_task.hpp"
+#include "ui_text.hpp"
 
 #include "vt_log.hpp"
 #include "vt_server.hpp"
@@ -316,24 +317,24 @@ namespace isobus_task
 			result.rxLost = twai.rx_missed_count + twai.rx_overrun_count;
 			if (TWAI_STATE_BUS_OFF == twai.state)
 			{
-				result.diagnosis = "BUS OFF: túl sok adási hiba (bekötés?)";
+				result.diagnosis = tr("BUS OFF: túl sok adási hiba (bekötés?)", "BUS OFF: too many transmit errors (wiring?)");
 			}
 			else if (twai.tx_error_counter >= 128)
 			{
-				result.diagnosis = "Senki nem nyugtázza az üzeneteket: nincs más eszköz a buszon, vagy CAN_H/CAN_L felcserélve / szakadás";
+				result.diagnosis = tr("Senki nem nyugtázza az üzeneteket: nincs más eszköz a buszon, vagy CAN_H/CAN_L felcserélve / szakadás", "Nobody acknowledges: no other device on the bus, or CAN_H/CAN_L swapped / open");
 			}
 			else if ((twai.bus_error_count > 10) && (0 == result.framesReceived))
 			{
-				result.diagnosis = "Buszhibák, nincs fogadott üzenet: CAN_H/CAN_L felcserélve vagy lezárás (120 ohm) hiányzik?";
+				result.diagnosis = tr("Buszhibák, nincs fogadott üzenet: CAN_H/CAN_L felcserélve vagy lezárás (120 ohm) hiányzik?", "Bus errors, nothing received: CAN_H/CAN_L swapped or 120 ohm termination missing?");
 			}
 			else if (twai.bus_error_count > 100)
 			{
-				result.diagnosis = "Sok buszhiba: lezárás (120 ohm) vagy kábelezés?";
+				result.diagnosis = tr("Sok buszhiba: lezárás (120 ohm) vagy kábelezés?", "Many bus errors: termination (120 ohm) or wiring?");
 			}
 		}
 		if (result.canRunning && result.diagnosis.empty() && (0 == result.framesReceived) && (esp_timer_get_time() > 10000000))
 		{
-			result.diagnosis = "Nem érkezett egyetlen CAN üzenet sem";
+			result.diagnosis = tr("Nem érkezett egyetlen CAN üzenet sem", "No CAN message received at all");
 		}
 		return result;
 	}

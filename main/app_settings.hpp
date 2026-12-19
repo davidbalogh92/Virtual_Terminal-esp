@@ -32,6 +32,7 @@ struct AppSettings
 	std::uint8_t canTiming = 0;
 	/// Álló, két gépes elrendezés (csak ahol a lap támogatja, pl. Guition JC8012); újraindítás után érvényes
 	bool portraitLayout = false;
+	std::uint8_t uiLanguage = 0; ///< A terminál saját menüjének nyelve: 0 = magyar, 1 = angol
 	/// Álló módban a felső helyre kerülő gép NAME-je (0 = nincs kiválasztva)
 	std::uint64_t topWorkingSetName = 0;
 };

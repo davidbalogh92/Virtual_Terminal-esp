@@ -1,5 +1,6 @@
 // A terminál saját felülete (lásd ui_shell.hpp)
 #include "ui_shell.hpp"
+#include "ui_text.hpp"
 
 #include "board.hpp"
 #include "isobus_task.hpp"
@@ -72,8 +73,10 @@ namespace
 	lv_obj_t *button(lv_obj_t *parent, const char *content, lv_color_t colour)
 	{
 		lv_obj_t *b = lv_button_create(parent);
+		lv_obj_set_style_shadow_width(b, 0, 0);
 		lv_obj_set_height(b, 56);
 		lv_obj_set_style_bg_color(b, colour, 0);
+		lv_obj_set_style_shadow_width(b, 0, 0); // az árnyék elmosása drága (görgetésnél)
 		lv_obj_set_style_pad_hor(b, 20, 0);
 		lv_obj_t *label = text(b, content, 20, lv_color_white(), true);
 		lv_obj_center(label);
@@ -154,6 +157,7 @@ void UiShell::create_sidebar(lv_obj_t *screen)
 
 	// Beállítások gomb (legfelül)
 	settingsButton = lv_button_create(sidebar);
+	lv_obj_set_style_shadow_width(settingsButton, 0, 0);
 	lv_obj_set_size(settingsButton, TILE_SIZE, 64);
 	lv_obj_set_pos(settingsButton, (vt_layout::SIDEBAR_W - TILE_SIZE) / 2, 8);
 	lv_obj_set_style_bg_color(settingsButton, lv_color_make(0x35, 0x3d, 0x48), 0);
@@ -230,7 +234,7 @@ void UiShell::refresh_sidebar()
 		}
 		else if (server.is_loading(workingSet, progress))
 		{
-			lv_obj_t *label = text(tile, "Betöltés", 14, COLOUR_TEXT);
+			lv_obj_t *label = text(tile, tr("Betöltés", "Loading"), 14, COLOUR_TEXT);
 			lv_obj_align(label, LV_ALIGN_TOP_MID, 0, 18);
 			lv_obj_t *bar = lv_bar_create(tile);
 			lv_obj_set_size(bar, TILE_SIZE - 20, 12);
@@ -243,7 +247,7 @@ void UiShell::refresh_sidebar()
 		}
 		else if (server.is_rejected(workingSet))
 		{
-			lv_obj_t *label = text(tile, "Hibás\npool", 16, lv_color_make(0xFF, 0x60, 0x60), true);
+			lv_obj_t *label = text(tile, tr("Hibás\npool", "Bad\npool"), 16, lv_color_make(0xFF, 0x60, 0x60), true);
 			lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
 			lv_obj_center(label);
 		}
@@ -306,6 +310,7 @@ void UiShell::create_bottom_bar(lv_obj_t *screen)
 	lv_obj_set_style_bg_opa(sidebar, LV_OPA_COVER, 0);
 
 	settingsButton = lv_button_create(sidebar);
+	lv_obj_set_style_shadow_width(settingsButton, 0, 0);
 	lv_obj_set_size(settingsButton, 84, 64);
 	lv_obj_align(settingsButton, LV_ALIGN_LEFT_MID, 8, 0);
 	lv_obj_set_style_bg_color(settingsButton, lv_color_make(0x35, 0x3d, 0x48), 0);
@@ -317,6 +322,7 @@ void UiShell::create_bottom_bar(lv_obj_t *screen)
 
 	// Csere: a két panel gépe helyet cserél (a felső megmarad újraindítás után is)
 	lv_obj_t *swap = lv_button_create(sidebar);
+	lv_obj_set_style_shadow_width(swap, 0, 0);
 	lv_obj_set_size(swap, 64, 64);
 	lv_obj_align(swap, LV_ALIGN_LEFT_MID, 100, 0);
 	lv_obj_set_style_bg_color(swap, lv_color_make(0x35, 0x3d, 0x48), 0);
@@ -365,7 +371,7 @@ void UiShell::create_pane(int index)
 	lv_obj_set_style_bg_color(pane.softKeys, lv_color_make(0x30, 0x30, 0x30), 0);
 	lv_obj_set_style_bg_opa(pane.softKeys, LV_OPA_COVER, 0);
 
-	pane.empty = text(pane.root, "Nincs több gép", 24, COLOUR_DIM);
+	pane.empty = text(pane.root, tr("Nincs több gép", "No other machine"), 24, COLOUR_DIM);
 	lv_obj_center(pane.empty);
 
 	// A nem aktív panel takarása: halványítja, és érintésre a gépet aktívvá teszi
@@ -605,15 +611,15 @@ void UiShell::refresh_status()
 	net_get_status(&net);
 
 	char buffer[400];
-	std::string wifi = "Wi-Fi: kikapcsolva";
+	std::string wifi = tr("Wi-Fi: kikapcsolva", "Wi-Fi: off");
 	if (NET_MODE_OFF != net.mode)
 	{
-		wifi = std::string("Wi-Fi: ") + net.ssid + (net.connected ? (std::string("  (http://") + net.ip + ")") : std::string("  (nincs kapcsolat)"));
+		wifi = std::string("Wi-Fi: ") + net.ssid + (net.connected ? (std::string("  (http://") + net.ip + ")") : std::string(tr("  (nincs kapcsolat)", "  (not connected)")));
 	}
 	std::snprintf(buffer,
 	              sizeof(buffer),
-	              "Várakozás ISOBUS gépre...\n\nCAN: %s   cím: %s   buszterhelés: %.0f%%\nVT%u, verzió %u\n%s",
-	              can.canRunning ? (can.diagnosis.empty() ? "rendben" : can.diagnosis.c_str()) : "HIBA",
+	              tr("Várakozás ISOBUS gépre...\n\nCAN: %s   cím: %s   buszterhelés: %.0f%%\nVT%u, verzió %u\n%s", "Waiting for an ISOBUS machine...\n\nCAN: %s   address: %s   bus load: %.0f%%\nVT%u, version %u\n%s"),
+	              can.canRunning ? (can.diagnosis.empty() ? tr("rendben", "OK") : can.diagnosis.c_str()) : tr("HIBA", "ERROR"),
 	              can.addressValid ? (std::string("0x") + vt_text::hex_encode(&can.address, 1)).c_str() : "nincs",
 	              static_cast<double>(can.busloadPercent),
 	              static_cast<unsigned>(app_settings().vtFunctionInstance + 1),
@@ -644,20 +650,80 @@ void UiShell::show_identify()
 
 // ---- Beállítások ----------------------------------------------------------------------------
 
-lv_obj_t *UiShell::add_section(const char *title)
+lv_obj_t *UiShell::add_page(const char *symbol, const char *tileName, const char *title)
 {
-	lv_obj_t *section = lv_obj_create(settingsView);
-	lv_obj_set_width(section, lv_pct(100));
-	lv_obj_set_height(section, LV_SIZE_CONTENT);
-	lv_obj_set_style_bg_color(section, COLOUR_PANEL, 0);
-	lv_obj_set_style_border_width(section, 0, 0);
-	lv_obj_set_style_radius(section, 10, 0);
-	lv_obj_set_style_pad_all(section, 14, 0);
-	lv_obj_set_flex_flow(section, LV_FLEX_FLOW_COLUMN);
-	lv_obj_set_style_pad_row(section, 10, 0);
-	lv_obj_remove_flag(section, LV_OBJ_FLAG_SCROLLABLE);
-	text(section, title, 22, COLOUR_ACCENT, true);
-	return section;
+	// Csempe: ikon + felirat; érintésre a csoport oldala jelenik meg
+	lv_obj_t *tile = lv_button_create(pageTiles);
+	lv_obj_set_style_shadow_width(tile, 0, 0);
+	const int perRow = vt_layout::PORTRAIT ? 4 : 8;
+	const int tileWidth = (vt_layout::CONTENT_W - 2 * 12 - (perRow - 1) * 8) / perRow;
+	lv_obj_set_size(tile, tileWidth, 92);
+	lv_obj_set_style_bg_color(tile, COLOUR_PANEL, 0);
+	lv_obj_set_style_bg_color(tile, lv_color_make(0x3A, 0x33, 0x20), LV_STATE_CHECKED);
+	lv_obj_set_style_border_color(tile, COLOUR_ACCENT, LV_STATE_CHECKED);
+	lv_obj_set_style_border_width(tile, 3, LV_STATE_CHECKED);
+	lv_obj_set_style_shadow_width(tile, 0, 0);
+	lv_obj_set_style_radius(tile, 10, 0);
+	lv_obj_set_style_pad_all(tile, 4, 0);
+	lv_obj_set_flex_flow(tile, LV_FLEX_FLOW_COLUMN);
+	lv_obj_set_flex_align(tile, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+	lv_obj_set_style_pad_row(tile, 4, 0);
+	lv_obj_t *icon = lv_label_create(tile);
+	lv_label_set_text(icon, symbol);
+	lv_obj_set_style_text_font(icon, &lv_font_montserrat_36, 0);
+	lv_obj_set_style_text_color(icon, COLOUR_ACCENT, 0);
+	lv_obj_t *caption = text(tile, tileName, 18, COLOUR_TEXT);
+	lv_obj_set_width(caption, lv_pct(100));
+	lv_obj_set_style_text_align(caption, LV_TEXT_ALIGN_CENTER, 0);
+	lv_label_set_long_mode(caption, LV_LABEL_LONG_MODE_DOTS);
+	lv_obj_set_user_data(tile, reinterpret_cast<void *>(static_cast<std::uintptr_t>(pages.size())));
+	lv_obj_add_event_cb(tile, on_page_tile, LV_EVENT_CLICKED, this);
+	tiles.push_back(tile);
+
+	// Oldal: csak ez az egy csoport, a legtöbb görgetés nélkül elfér
+	lv_obj_t *page = lv_obj_create(pageArea);
+	lv_obj_set_size(page, lv_pct(100), lv_pct(100));
+	lv_obj_set_style_bg_color(page, COLOUR_PANEL, 0);
+	lv_obj_set_style_border_width(page, 0, 0);
+	lv_obj_set_style_radius(page, 10, 0);
+	lv_obj_set_style_pad_all(page, 16, 0);
+	lv_obj_set_flex_flow(page, LV_FLEX_FLOW_COLUMN);
+	lv_obj_set_style_pad_row(page, 12, 0);
+	lv_obj_set_scroll_dir(page, LV_DIR_VER);
+	lv_obj_add_flag(page, LV_OBJ_FLAG_HIDDEN);
+	text(page, title, 24, COLOUR_ACCENT, true);
+	pages.push_back(page);
+	return page;
+}
+
+void UiShell::select_page(std::size_t index)
+{
+	if (index >= pages.size())
+	{
+		return;
+	}
+	currentPage = index;
+	for (std::size_t i = 0; i < pages.size(); i++)
+	{
+		if (i == index)
+		{
+			lv_obj_remove_flag(pages[i], LV_OBJ_FLAG_HIDDEN);
+			lv_obj_add_state(tiles[i], LV_STATE_CHECKED);
+			lv_obj_scroll_to_y(pages[i], 0, LV_ANIM_OFF);
+		}
+		else
+		{
+			lv_obj_add_flag(pages[i], LV_OBJ_FLAG_HIDDEN);
+			lv_obj_remove_state(tiles[i], LV_STATE_CHECKED);
+		}
+	}
+}
+
+void UiShell::on_page_tile(lv_event_t *event)
+{
+	auto *self = static_cast<UiShell *>(lv_event_get_user_data(event));
+	auto *tile = static_cast<lv_obj_t *>(lv_event_get_current_target(event));
+	self->select_page(static_cast<std::size_t>(reinterpret_cast<std::uintptr_t>(lv_obj_get_user_data(tile))));
 }
 
 lv_obj_t *UiShell::add_row(lv_obj_t *section, const char *label)
@@ -704,17 +770,26 @@ void UiShell::create_settings(lv_obj_t *screen)
 	lv_obj_set_style_bg_color(settingsView, lv_color_make(0x14, 0x17, 0x1c), 0);
 	lv_obj_set_style_border_width(settingsView, 0, 0);
 	lv_obj_set_style_radius(settingsView, 0, 0);
-	lv_obj_set_style_pad_all(settingsView, 16, 0);
-	lv_obj_set_style_pad_row(settingsView, 14, 0);
+	lv_obj_set_style_pad_all(settingsView, 12, 0);
+	lv_obj_set_style_pad_row(settingsView, 10, 0);
 	lv_obj_set_flex_flow(settingsView, LV_FLEX_FLOW_COLUMN);
-	lv_obj_set_scroll_dir(settingsView, LV_DIR_VER);
+	lv_obj_remove_flag(settingsView, LV_OBJ_FLAG_SCROLLABLE); // csak az oldalak görögnek, ha kell
 	lv_obj_add_flag(settingsView, LV_OBJ_FLAG_HIDDEN);
 
-	text(settingsView, "Beállítások", 32, COLOUR_TEXT, true);
+	// Csoport csempék (fekvőben egy sor, állóban kettő)
+	pageTiles = plain(settingsView);
+	lv_obj_set_width(pageTiles, lv_pct(100));
+	lv_obj_set_height(pageTiles, LV_SIZE_CONTENT);
+	lv_obj_set_flex_flow(pageTiles, LV_FLEX_FLOW_ROW_WRAP);
+	lv_obj_set_style_pad_column(pageTiles, 8, 0);
+	lv_obj_set_style_pad_row(pageTiles, 8, 0);
+
+	pageArea = plain(settingsView);
+	lv_obj_set_width(pageArea, lv_pct(100));
+	lv_obj_set_flex_grow(pageArea, 1);
 
 	// -- Terminál --
-	lv_obj_t *terminal = add_section("Terminál");
-	versionDropdown = add_dropdown(terminal, "Jelentett VT verzió", "VT3\nVT4\nVT5\nVT6", static_cast<std::uint32_t>(pending.vtVersion - 3));
+	lv_obj_t *terminal = add_page(LV_SYMBOL_HOME, tr("Terminál", "Terminal"), tr("Terminál", "Terminal"));
 	std::uint32_t languageIndex = 0;
 	for (std::uint32_t i = 0; i < (sizeof(LANGUAGES) / sizeof(LANGUAGES[0])); i++)
 	{
@@ -723,10 +798,9 @@ void UiShell::create_settings(lv_obj_t *screen)
 			languageIndex = i;
 		}
 	}
-	languageDropdown = add_dropdown(terminal, "Nyelv (a gépeknek küldve)", "Magyar\nEnglish\nDeutsch", languageIndex);
-	instanceDropdown = add_dropdown(terminal, "Terminál száma", "VT1\nVT2\nVT3\nVT4", pending.vtFunctionInstance);
-	canTimingDropdown = add_dropdown(terminal, "CAN időzítés", "ISOBUS (87,5%)\nISOBUS tűrő (SJW 2)\nESP alap (régi)", pending.canTiming);
-	lv_obj_t *splashRow = add_row(terminal, "Indulóképernyő");
+	uiLanguageDropdown = add_dropdown(terminal, tr("Menü nyelve", "Menu language"), "Magyar\nEnglish", (1u == pending.uiLanguage) ? 1u : 0u);
+	languageDropdown = add_dropdown(terminal, tr("Nyelv (a gépeknek küldve)", "Language (sent to machines)"), "Magyar\nEnglish\nDeutsch", languageIndex);
+	lv_obj_t *splashRow = add_row(terminal, tr("Indulóképernyő", "Splash screen"));
 	splashSwitch = lv_switch_create(splashRow);
 	lv_obj_set_size(splashSwitch, 70, 36);
 	if (pending.showSplash)
@@ -735,12 +809,10 @@ void UiShell::create_settings(lv_obj_t *screen)
 	}
 	if (board::display_rotation_supported())
 	{
-		layoutDropdown = add_dropdown(terminal, "Elrendezés", "Fekvő - 1 gép\nÁlló - 2 gép", pending.portraitLayout ? 1u : 0u);
-	}
-	if (board::display_rotation_supported())
-	{
+		layoutDropdown = add_dropdown(terminal, tr("Elrendezés", "Layout"), tr("Fekvő - 1 gép\nÁlló - 2 gép", "Landscape - 1 machine\nPortrait - 2 machines"),
+		                              pending.portraitLayout ? 1u : 0u);
 		// Azonnal érvényes (az érintés is vele fordul), külön mentés nélkül megmarad
-		lv_obj_t *flipRow = add_row(terminal, "Kijelző fejjel lefelé (180°)");
+		lv_obj_t *flipRow = add_row(terminal, tr("Kijelző fejjel lefelé (180°)", "Display upside down (180°)"));
 		lv_obj_t *flipSwitch = lv_switch_create(flipRow);
 		lv_obj_set_size(flipSwitch, 70, 36);
 		if (board::display_flipped())
@@ -757,51 +829,65 @@ void UiShell::create_settings(lv_obj_t *screen)
 		  nullptr);
 	}
 
+	// -- ISOBUS / CAN --
+	lv_obj_t *isobusPage = add_page(LV_SYMBOL_SHUFFLE, "ISOBUS", "ISOBUS / CAN");
+	versionDropdown = add_dropdown(isobusPage, tr("Jelentett VT verzió", "Reported VT version"), "VT3\nVT4\nVT5\nVT6", static_cast<std::uint32_t>(pending.vtVersion - 3));
+	instanceDropdown = add_dropdown(isobusPage, tr("Terminál száma", "Terminal number"), "VT1\nVT2\nVT3\nVT4", pending.vtFunctionInstance);
+	canTimingDropdown = add_dropdown(isobusPage, tr("CAN időzítés", "CAN timing"),
+	                                 tr("ISOBUS (87,5%)\nISOBUS tűrő (SJW 2)\nESP alap (régi)", "ISOBUS (87.5%)\nISOBUS tolerant (SJW 2)\nESP default (old)"), pending.canTiming);
+
 	// -- Wi-Fi --
-	lv_obj_t *wifi = add_section("Wi-Fi és firmware frissítés");
-	wifiDropdown = add_dropdown(wifi, "Wi-Fi mód", "Kikapcsolva\nSaját hálózat (AP)\nCsatlakozás hálózathoz", static_cast<std::uint32_t>(pending.wifiMode));
-	apPasswordArea = add_textarea(wifi, "Saját hálózat jelszava", pending.apPassword, false);
-	staSsidArea = add_textarea(wifi, "Hálózat neve (kliens)", pending.staSsid, false);
-	staPasswordArea = add_textarea(wifi, "Hálózat jelszava (kliens)", pending.staPassword, true);
-	lv_obj_t *otaHint = text(wifi, "Frissítés: csatlakozz a terminál Wi-Fi hálózatára, nyisd meg böngészőben a lent látható címet, és töltsd fel az app .bin fájlt.", 16, COLOUR_DIM);
+	lv_obj_t *wifi = add_page(LV_SYMBOL_WIFI, "Wi-Fi", tr("Wi-Fi és frissítés", "Wi-Fi and update"));
+	wifiDropdown = add_dropdown(wifi, tr("Wi-Fi mód", "Wi-Fi mode"), tr("Kikapcsolva\nSaját hálózat (AP)\nCsatlakozás hálózathoz", "Off\nOwn network (AP)\nJoin a network"),
+	                            static_cast<std::uint32_t>(pending.wifiMode));
+	apPasswordArea = add_textarea(wifi, tr("Saját hálózat jelszava", "Own network password"), pending.apPassword, false);
+	staSsidArea = add_textarea(wifi, tr("Hálózat neve (kliens)", "Network name (client)"), pending.staSsid, false);
+	staPasswordArea = add_textarea(wifi, tr("Hálózat jelszava (kliens)", "Network password (client)"), pending.staPassword, true);
+	lv_obj_t *otaHint = text(wifi,
+	                         tr("Frissítés: csatlakozz a terminál Wi-Fi hálózatára, nyisd meg böngészőben a 192.168.4.1 címet (vagy az Infó oldalon látható címet), és töltsd fel az app .bin fájlt.",
+	                            "Update: join the terminal's Wi-Fi network, open 192.168.4.1 (or the address on the Info page) in a browser and upload the app .bin file."),
+	                         16, COLOUR_DIM);
 	lv_label_set_long_mode(otaHint, LV_LABEL_LONG_MODE_WRAP);
 	lv_obj_set_width(otaHint, lv_pct(100));
 
 	// -- Mentett poolok --
-	lv_obj_t *pools = add_section("Mentett object poolok");
+	lv_obj_t *pools = add_page(LV_SYMBOL_DIRECTORY, tr("Poolok", "Pools"), tr("Mentett object poolok", "Stored object pools"));
 	poolList = plain(pools);
 	lv_obj_set_width(poolList, lv_pct(100));
 	lv_obj_set_height(poolList, LV_SIZE_CONTENT);
 	lv_obj_set_flex_flow(poolList, LV_FLEX_FLOW_COLUMN);
 	lv_obj_set_style_pad_row(poolList, 6, 0);
-	lv_obj_t *deleteAll = button(pools, "Összes mentett pool törlése", lv_color_make(0x80, 0x30, 0x30));
+	lv_obj_t *deleteAll = button(pools, tr("Összes mentett pool törlése", "Delete all stored pools"), lv_color_make(0x80, 0x30, 0x30));
 	lv_obj_add_event_cb(deleteAll, on_delete_all_pools, LV_EVENT_CLICKED, this);
 
 	// -- Joystick (AUX-N) --
-	lv_obj_t *auxSection = add_section("Joystick (AUX-N)");
-	lv_obj_t *auxText = text(auxSection, "A joystick gombjainak hozzárendelése a gépek funkcióihoz. A hozzárendelést a terminál megjegyzi, és minden indításkor elküldi a gépnek.", 18, COLOUR_DIM);
+	lv_obj_t *auxSection = add_page(LV_SYMBOL_GPS, "AUX-N", "Joystick (AUX-N)");
+	lv_obj_t *auxText = text(auxSection,
+	                         tr("A joystick gombjainak hozzárendelése a gépek funkcióihoz. A hozzárendelést a terminál megjegyzi, és minden indításkor elküldi a gépnek.",
+	                            "Assign joystick buttons to machine functions. The terminal remembers the assignments and sends them to the machine at every start."),
+	                         18, COLOUR_DIM);
 	lv_label_set_long_mode(auxText, LV_LABEL_LONG_MODE_WRAP);
 	lv_obj_set_width(auxText, lv_pct(100));
-	lv_obj_t *auxButton = button(auxSection, LV_SYMBOL_SHUFFLE " Hozzárendelések", lv_color_make(0x2E, 0x6D, 0xB4));
+	lv_obj_t *auxButton = button(auxSection, tr(LV_SYMBOL_SHUFFLE " Hozzárendelések", LV_SYMBOL_SHUFFLE " Assignments"), lv_color_make(0x2E, 0x6D, 0xB4));
 	lv_obj_add_event_cb(auxButton, on_open_aux, LV_EVENT_CLICKED, this);
 
 	// -- Hang --
-	lv_obj_t *sound = add_section("Hangjelzés");
-	lv_obj_t *volumeRow = add_row(sound, "Hangerő");
+	lv_obj_t *sound = add_page(LV_SYMBOL_VOLUME_MAX, tr("Hang", "Sound"), tr("Hangjelzés", "Sound"));
+	lv_obj_t *volumeRow = add_row(sound, tr("Hangerő", "Volume"));
 	volumeSlider = lv_slider_create(volumeRow);
 	lv_obj_set_width(volumeSlider, 300);
 	lv_slider_set_range(volumeSlider, 0, 100);
 	lv_slider_set_value(volumeSlider, pending.audioVolume, LV_ANIM_OFF);
 	lv_obj_add_event_cb(volumeSlider, on_volume, LV_EVENT_VALUE_CHANGED, this);
-	lv_obj_t *testButton = button(sound, LV_SYMBOL_VOLUME_MAX " Hangpróba", lv_color_make(0x3A, 0x41, 0x4A));
+	lv_obj_t *testButton = button(sound, tr(LV_SYMBOL_VOLUME_MAX " Hangpróba", LV_SYMBOL_VOLUME_MAX " Sound test"), lv_color_make(0x3A, 0x41, 0x4A));
 	lv_obj_add_event_cb(testButton, on_sound_test, LV_EVENT_CLICKED, this);
 
 	// -- SD-kártya --
-	lv_obj_t *sd = add_section("SD-kártya (napló)");
+	lv_obj_t *sd = add_page(LV_SYMBOL_SD_CARD, "SD", tr("SD-kártya (napló)", "SD card (log)"));
 	sdInfoLabel = text(sd, "", 18, COLOUR_DIM);
 	lv_label_set_long_mode(sdInfoLabel, LV_LABEL_LONG_MODE_WRAP);
 	lv_obj_set_width(sdInfoLabel, lv_pct(100));
-	lv_obj_t *sdLogRow = add_row(sd, "Napló mentése a kártyára");
+	lv_obj_t *sdLogRow = add_row(sd, tr("Napló mentése a kártyára", "Save log to the card"));
 	sdLogSwitch = lv_switch_create(sdLogRow);
 	lv_obj_set_size(sdLogSwitch, 70, 36);
 	if (pending.sdLog)
@@ -809,7 +895,7 @@ void UiShell::create_settings(lv_obj_t *screen)
 		lv_obj_add_state(sdLogSwitch, LV_STATE_CHECKED);
 	}
 	lv_obj_add_event_cb(sdLogSwitch, on_sd_switch, LV_EVENT_VALUE_CHANGED, this);
-	lv_obj_t *sdCanRow = add_row(sd, "CAN forgalom mentése (hibakereséshez)");
+	lv_obj_t *sdCanRow = add_row(sd, tr("CAN forgalom mentése (hibakereséshez)", "Save CAN traffic (for debugging)"));
 	sdCanSwitch = lv_switch_create(sdCanRow);
 	lv_obj_set_size(sdCanSwitch, 70, 36);
 	if (pending.sdCanTrace)
@@ -817,41 +903,47 @@ void UiShell::create_settings(lv_obj_t *screen)
 		lv_obj_add_state(sdCanSwitch, LV_STATE_CHECKED);
 	}
 	lv_obj_add_event_cb(sdCanSwitch, on_sd_switch, LV_EVENT_VALUE_CHANGED, this);
-	lv_obj_t *sdDelete = button(sd, LV_SYMBOL_TRASH " Régi naplók törlése", lv_color_make(0x80, 0x30, 0x30));
+	lv_obj_t *sdButtons = plain(sd);
+	lv_obj_set_width(sdButtons, lv_pct(100));
+	lv_obj_set_height(sdButtons, LV_SIZE_CONTENT);
+	lv_obj_set_flex_flow(sdButtons, LV_FLEX_FLOW_ROW_WRAP);
+	lv_obj_set_style_pad_column(sdButtons, 12, 0);
+	lv_obj_set_style_pad_row(sdButtons, 12, 0);
+	lv_obj_t *sdDelete = button(sdButtons, tr(LV_SYMBOL_TRASH " Régi naplók törlése", LV_SYMBOL_TRASH " Delete old logs"), lv_color_make(0x80, 0x30, 0x30));
 	lv_obj_add_event_cb(sdDelete, on_sd_delete, LV_EVENT_CLICKED, this);
-	sdFormatButton = button(sd, LV_SYMBOL_SD_CARD " Kártya formázása (FAT32)", lv_color_make(0x80, 0x30, 0x30));
+	sdFormatButton = button(sdButtons, tr(LV_SYMBOL_SD_CARD " Kártya formázása (FAT32)", LV_SYMBOL_SD_CARD " Format card (FAT32)"), lv_color_make(0x80, 0x30, 0x30));
 	lv_obj_add_event_cb(sdFormatButton, on_sd_format, LV_EVENT_CLICKED, this);
 	update_sd_info();
 
-	// -- Hibakeresés / információ --
-	lv_obj_t *debug = add_section("Hibakeresés");
-	lv_obj_t *dumpRow = add_row(debug, "Feltöltött poolok mentése (dump)");
+	// -- Infó / hibakeresés --
+	lv_obj_t *debug = add_page(LV_SYMBOL_EYE_OPEN, tr("Infó", "Info"), tr("Infó és hibakeresés", "Info and debugging"));
+	infoLabel = text(debug, "", 18, COLOUR_DIM);
+	lv_label_set_long_mode(infoLabel, LV_LABEL_LONG_MODE_WRAP);
+	lv_obj_set_width(infoLabel, lv_pct(100));
+	lv_obj_t *dumpRow = add_row(debug, tr("Feltöltött poolok mentése (dump)", "Save uploaded pools (dump)"));
 	dumpSwitch = lv_switch_create(dumpRow);
 	lv_obj_set_size(dumpSwitch, 70, 36);
 	if (pending.dumpReceivedPools)
 	{
 		lv_obj_add_state(dumpSwitch, LV_STATE_CHECKED);
 	}
-	infoLabel = text(debug, "", 18, COLOUR_DIM);
-	lv_label_set_long_mode(infoLabel, LV_LABEL_LONG_MODE_WRAP);
-	lv_obj_set_width(infoLabel, lv_pct(100));
+	lv_obj_t *credits = text(debug, tr("HOME MADE VT  ·  Készítette: Balogh Dávid & Claude", "HOME MADE VT  ·  Made by Dávid Balogh & Claude"), 18, COLOUR_DIM);
+	lv_obj_set_width(credits, lv_pct(100));
+	lv_obj_set_style_text_align(credits, LV_TEXT_ALIGN_CENTER, 0);
+	lv_obj_set_style_pad_top(credits, 12, 0);
 
-	// -- Gombok --
+	// -- Gombok (mindig látszanak) --
 	lv_obj_t *buttons = plain(settingsView);
 	lv_obj_set_width(buttons, lv_pct(100));
 	lv_obj_set_height(buttons, LV_SIZE_CONTENT);
 	lv_obj_set_flex_flow(buttons, LV_FLEX_FLOW_ROW);
 	lv_obj_set_style_pad_column(buttons, 16, 0);
-	lv_obj_t *save = button(buttons, "Mentés és újraindítás", lv_color_make(0x2E, 0x7D, 0x32));
+	lv_obj_t *save = button(buttons, tr("Mentés és újraindítás", "Save and restart"), lv_color_make(0x2E, 0x7D, 0x32));
 	lv_obj_add_event_cb(save, on_save_restart, LV_EVENT_CLICKED, this);
-	lv_obj_t *restart = button(buttons, "Újraindítás", lv_color_make(0x45, 0x4f, 0x5a));
+	lv_obj_t *restart = button(buttons, tr("Újraindítás", "Restart"), lv_color_make(0x45, 0x4f, 0x5a));
 	lv_obj_add_event_cb(restart, on_restart, LV_EVENT_CLICKED, this);
 
-	// -- Készítők --
-	lv_obj_t *credits = text(settingsView, "HOME MADE VT  ·  Készítette: Balogh Dávid & Claude", 18, COLOUR_DIM);
-	lv_obj_set_width(credits, lv_pct(100));
-	lv_obj_set_style_text_align(credits, LV_TEXT_ALIGN_CENTER, 0);
-	lv_obj_set_style_pad_ver(credits, 12, 0);
+	select_page(0);
 
 	// Billentyűzet a szövegmezőkhöz (a képernyő alján, csak szerkesztéskor)
 	keyboard = lv_keyboard_create(lv_layer_top());
@@ -868,7 +960,7 @@ void UiShell::show_settings(bool show)
 	if (show)
 	{
 		lv_obj_remove_flag(settingsView, LV_OBJ_FLAG_HIDDEN);
-		lv_obj_scroll_to_y(settingsView, 0, LV_ANIM_OFF);
+		select_page(currentPage);
 		lastPoolsCounter = 0xFFFFFFFF; // lista frissítés
 		refresh_settings_info();
 	}
@@ -901,23 +993,27 @@ void UiShell::refresh_settings_info()
 	char buffer[600];
 	std::snprintf(buffer,
 	              sizeof(buffer),
-	              "Firmware: %s (%s)\nChip: %s\nCAN: %s, saját cím: 0x%02X, buszterhelés: %.0f%%\n"
-	              "CAN keretek: fogadott %u, adási hiba %u, vételi hiba %u, buszhiba %u\n"
-	              "Wi-Fi: %s  IP: %s  %s\nWeb / OTA: http://%s\n"
-	              "Szabad RAM: %u kB, PSRAM: %u kB\nAktív pool objektumai: %u, helykitöltő: %u",
+	              tr("Firmware: %s (%s)\nChip: %s\nCAN: %s, saját cím: 0x%02X, buszterhelés: %.0f%%\n"
+	                 "CAN keretek: fogadott %u, adási hiba %u, vételi hiba %u, buszhiba %u\n"
+	                 "Wi-Fi: %s  IP: %s  %s\nWeb / OTA: http://%s\n"
+	                 "Szabad RAM: %u kB, PSRAM: %u kB\nAktív pool objektumai: %u, helykitöltő: %u",
+	                 "Firmware: %s (%s)\nChip: %s\nCAN: %s, own address: 0x%02X, bus load: %.0f%%\n"
+	                 "CAN frames: received %u, tx errors %u, rx errors %u, bus errors %u\n"
+	                 "Wi-Fi: %s  IP: %s  %s\nWeb / OTA: http://%s\n"
+	                 "Free RAM: %u kB, PSRAM: %u kB\nActive pool objects: %u, placeholders: %u"),
 	              board::firmware_version().c_str(),
 	              board::board_name().c_str(),
 	              board::chip_description().c_str(),
-	              can.canRunning ? (can.diagnosis.empty() ? "rendben" : can.diagnosis.c_str()) : "HIBA",
+	              can.canRunning ? (can.diagnosis.empty() ? tr("rendben", "OK") : can.diagnosis.c_str()) : tr("HIBA", "ERROR"),
 	              static_cast<unsigned>(can.address),
 	              static_cast<double>(can.busloadPercent),
 	              static_cast<unsigned>(can.framesReceived),
 	              static_cast<unsigned>(can.txErrors),
 	              static_cast<unsigned>(can.rxErrors),
 	              static_cast<unsigned>(can.busErrors),
-	              (NET_MODE_OFF == net.mode) ? "ki" : net.ssid,
+	              (NET_MODE_OFF == net.mode) ? tr("ki", "off") : net.ssid,
 	              net.ip,
-	              (net.ota_progress_percent >= 0) ? "(OTA folyamatban)" : "",
+	              (net.ota_progress_percent >= 0) ? tr("(OTA folyamatban)", "(OTA in progress)") : "",
 	              net.ip,
 	              static_cast<unsigned>(board::free_internal_ram() / 1024u),
 	              static_cast<unsigned>(board::free_psram() / 1024u),
@@ -932,7 +1028,7 @@ void UiShell::refresh_pool_list()
 	const auto pools = server.storage().list_all();
 	if (pools.empty())
 	{
-		text(poolList, "Nincs mentett pool.", 18, COLOUR_DIM);
+		text(poolList, tr("Nincs mentett pool.", "No stored pools."), 18, COLOUR_DIM);
 		return;
 	}
 	for (std::size_t i = 0; i < pools.size(); i++)
@@ -949,9 +1045,10 @@ void UiShell::refresh_pool_list()
 		text(row, description, 17, COLOUR_TEXT);
 
 		lv_obj_t *remove = lv_button_create(row);
+		lv_obj_set_style_shadow_width(remove, 0, 0);
 		lv_obj_set_size(remove, 120, 44);
 		lv_obj_set_style_bg_color(remove, lv_color_make(0x80, 0x30, 0x30), 0);
-		lv_obj_t *label = text(remove, "Törlés", 18, lv_color_white(), true);
+		lv_obj_t *label = text(remove, tr("Törlés", "Delete"), 18, lv_color_white(), true);
 		lv_obj_center(label);
 		// Az elérési út a gomb törlésekor felszabadul
 		auto *path = new std::string(pool.path);
@@ -975,7 +1072,7 @@ void UiShell::tick()
 		if ((0 != sdFormatArmedMs) && ((now - sdFormatArmedMs) > 5000u) && (nullptr != sdFormatButton))
 		{
 			sdFormatArmedMs = 0;
-			lv_label_set_text(lv_obj_get_child(sdFormatButton, 0), LV_SYMBOL_SD_CARD " Kártya formázása (FAT32)");
+			lv_label_set_text(lv_obj_get_child(sdFormatButton, 0), tr(LV_SYMBOL_SD_CARD " Kártya formázása (FAT32)", LV_SYMBOL_SD_CARD " Format card (FAT32)"));
 		}
 	}
 
@@ -1221,6 +1318,7 @@ void UiShell::on_save_restart(lv_event_t *event)
 	}
 	s.vtFunctionInstance = static_cast<std::uint8_t>(lv_dropdown_get_selected(self->instanceDropdown));
 	s.canTiming = static_cast<std::uint8_t>(lv_dropdown_get_selected(self->canTimingDropdown));
+	s.uiLanguage = static_cast<std::uint8_t>(lv_dropdown_get_selected(self->uiLanguageDropdown));
 	if (nullptr != self->layoutDropdown)
 	{
 		s.portraitLayout = (1u == lv_dropdown_get_selected(self->layoutDropdown));
@@ -1297,17 +1395,17 @@ void UiShell::update_sd_info()
 	char buffer[260];
 	if (status.formatting)
 	{
-		std::snprintf(buffer, sizeof(buffer), "Formázás folyamatban... (nagy kártyán fél percig is tarthat)");
+		std::snprintf(buffer, sizeof(buffer), tr("Formázás folyamatban... (nagy kártyán fél percig is tarthat)", "Formatting... (may take half a minute on a large card)"));
 	}
 	else if (status.mounted)
 	{
-		std::snprintf(buffer, sizeof(buffer), "Kártya: %u MB, szabad %u MB. Aktuális napló: %s\nA naplók a weboldalon (http://192.168.4.1) is letölthetők.",
+		std::snprintf(buffer, sizeof(buffer), tr("Kártya: %u MB, szabad %u MB. Aktuális napló: %s\nA naplók a weboldalon (http://192.168.4.1) is letölthetők.", "Card: %u MB, free %u MB. Current log: %s\nLogs can also be downloaded from the web page (http://192.168.4.1)."),
 		              static_cast<unsigned>(status.totalMb), static_cast<unsigned>(status.freeMb), status.currentLog.c_str());
 	}
 	else
 	{
 		std::snprintf(buffer, sizeof(buffer),
-		              "Nincs használható SD-kártya. Ha van bent kártya, de nem FAT32 (pl. exFAT), a \"Kártya formázása\" gombbal előkészíthető. Kártyát csak kikapcsolt állapotban tegyél be.");
+		              tr("Nincs használható SD-kártya. Ha van bent kártya, de nem FAT32 (pl. exFAT), a \"Kártya formázása\" gombbal előkészíthető. Kártyát csak kikapcsolt állapotban tegyél be.", "No usable SD card. If a card is inserted but is not FAT32 (e.g. exFAT), prepare it with \"Format card\". Insert cards only with the power off."));
 	}
 	if (!status.formatting && !status.formatMessage.empty())
 	{
@@ -1332,7 +1430,7 @@ void UiShell::on_sd_delete(lv_event_t *event)
 	if (nullptr != self->sdInfoLabel)
 	{
 		char buffer[64];
-		std::snprintf(buffer, sizeof(buffer), "\n%d régi naplófájl törölve.", deleted);
+		std::snprintf(buffer, sizeof(buffer), tr("\n%d régi naplófájl törölve.", "\n%d old log files deleted."), deleted);
 		lv_label_ins_text(self->sdInfoLabel, LV_LABEL_POS_LAST, buffer);
 	}
 }
@@ -1346,11 +1444,11 @@ void UiShell::on_sd_format(lv_event_t *event)
 	if ((0 == self->sdFormatArmedMs) || ((now - self->sdFormatArmedMs) > 5000u))
 	{
 		self->sdFormatArmedMs = (0 == now) ? 1 : now;
-		lv_label_set_text(label, LV_SYMBOL_WARNING " Biztos? Minden adat törlődik! Érintsd meg újra");
+		lv_label_set_text(label, tr(LV_SYMBOL_WARNING " Biztos? Minden adat törlődik! Érintsd meg újra", LV_SYMBOL_WARNING " Sure? All data is erased! Tap again"));
 		return;
 	}
 	self->sdFormatArmedMs = 0;
-	lv_label_set_text(label, LV_SYMBOL_SD_CARD " Kártya formázása (FAT32)");
+	lv_label_set_text(label, tr(LV_SYMBOL_SD_CARD " Kártya formázása (FAT32)", LV_SYMBOL_SD_CARD " Format card (FAT32)"));
 	board::sd_format_start();
 	self->update_sd_info();
 }

@@ -1,5 +1,6 @@
 // AUX-N segédfüggvények (lásd vt_aux.hpp)
 #include "vt_aux.hpp"
+#include "ui_text.hpp"
 
 namespace vt_aux
 {
@@ -68,35 +69,35 @@ namespace vt_aux
 		switch (type)
 		{
 			case 0:
-				return "Kapcsoló (be/ki)";
+				return tr("Kapcsoló (be/ki)", "Switch (on/off)");
 			case 1:
-				return "Analóg (megmarad)";
+				return tr("Analóg (megmarad)", "Analog (latching)");
 			case 2:
-				return "Nyomógomb";
+				return tr("Nyomógomb", "Push button");
 			case 3:
-				return "Analóg (középre áll)";
+				return tr("Analóg (középre áll)", "Analog (return to centre)");
 			case 4:
-				return "Analóg (nullára áll)";
+				return tr("Analóg (nullára áll)", "Analog (return to zero)");
 			case 5:
-				return "Háromállású kapcsoló";
+				return tr("Háromállású kapcsoló", "3-position switch");
 			case 6:
-				return "Háromállású nyomógomb";
+				return tr("Háromállású nyomógomb", "3-position push button");
 			case 7:
-				return "Háromállású (fent rögzít)";
+				return tr("Háromállású (fent rögzít)", "3-position (latch up)");
 			case 8:
-				return "Háromállású (lent rögzít)";
+				return tr("Háromállású (lent rögzít)", "3-position (latch down)");
 			case 9:
 			case 10:
-				return "Analóg + kapcsoló";
+				return tr("Analóg + kapcsoló", "Analog + switch");
 			case 11:
-				return "Kétirányú nyomógomb (4 irány)";
+				return tr("Kétirányú nyomógomb (4 irány)", "Bidirectional push button (4 way)");
 			case 12:
 			case 13:
-				return "Kéttengelyű analóg";
+				return tr("Kéttengelyű analóg", "Dual-axis analog");
 			case 14:
-				return "Forgó jeladó";
+				return tr("Forgó jeladó", "Rotary encoder");
 			default:
-				return "Ismeretlen";
+				return tr("Ismeretlen", "Unknown");
 		}
 	}
 

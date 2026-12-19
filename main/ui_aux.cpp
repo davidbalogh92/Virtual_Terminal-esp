@@ -1,5 +1,6 @@
 // Joystick (AUX-N) hozzárendelés képernyő (lásd ui_aux.hpp)
 #include "ui_aux.hpp"
+#include "ui_text.hpp"
 
 #include "vt_aux.hpp"
 #include "vt_fonts.hpp"
@@ -42,6 +43,7 @@ namespace
 	lv_obj_t *button(lv_obj_t *parent, const char *content, lv_color_t colour)
 	{
 		lv_obj_t *b = lv_button_create(parent);
+		lv_obj_set_style_shadow_width(b, 0, 0);
 		lv_obj_set_height(b, 56);
 		lv_obj_set_style_bg_color(b, colour, 0);
 		lv_obj_set_style_pad_hor(b, 20, 0);
@@ -68,20 +70,20 @@ namespace
 		{
 			case EspVtServer::AuxState::Ok:
 				colour = COLOUR_OK;
-				return LV_SYMBOL_OK " Rendben";
+				return tr(LV_SYMBOL_OK " Rendben", LV_SYMBOL_OK " OK");
 			case EspVtServer::AuxState::Pending:
 				colour = COLOUR_ACCENT;
-				return "Küldés...";
+				return tr("Küldés...", "Sending...");
 			case EspVtServer::AuxState::Waiting:
 				colour = COLOUR_DIM;
-				return "Joystick nincs jelen";
+				return tr("Joystick nincs jelen", "Joystick not present");
 			case EspVtServer::AuxState::Error:
 				colour = COLOUR_ERROR;
-				return LV_SYMBOL_WARNING " A gép elutasította";
+				return tr(LV_SYMBOL_WARNING " A gép elutasította", LV_SYMBOL_WARNING " Rejected by the machine");
 			case EspVtServer::AuxState::None:
 			default:
 				colour = COLOUR_DIM;
-				return "Nincs hozzárendelve";
+				return tr("Nincs hozzárendelve", "Not assigned");
 		}
 	}
 } // namespace
@@ -114,8 +116,8 @@ void UiAux::open(lv_obj_t *parent, int x, int y, int width, int height)
 	lv_obj_set_height(header, LV_SIZE_CONTENT);
 	lv_obj_set_flex_flow(header, LV_FLEX_FLOW_ROW);
 	lv_obj_set_flex_align(header, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-	text(header, "Joystick hozzárendelés (AUX-N)", 26, COLOUR_ACCENT, true);
-	lv_obj_t *back = button(header, LV_SYMBOL_LEFT " Vissza", lv_color_make(0x3A, 0x41, 0x4A));
+	text(header, tr("Joystick hozzárendelés (AUX-N)", "Joystick assignment (AUX-N)"), 26, COLOUR_ACCENT, true);
+	lv_obj_t *back = button(header, tr(LV_SYMBOL_LEFT " Vissza", LV_SYMBOL_LEFT " Back"), lv_color_make(0x3A, 0x41, 0x4A));
 	lv_obj_add_event_cb(back, on_close, LV_EVENT_CLICKED, this);
 
 	hint = text(overlay, "", 18, COLOUR_DIM);
@@ -221,11 +223,11 @@ void UiAux::rebuild()
 
 	if (units.empty())
 	{
-		lv_label_set_text(hint, LV_SYMBOL_WARNING " Nincs betöltött joystick (AUX bemeneti egység). A tárolt hozzárendeléseket a VT elküldi, amint a joystick csatlakozik.");
+		lv_label_set_text(hint, tr(LV_SYMBOL_WARNING " Nincs betöltött joystick (AUX bemeneti egység). A tárolt hozzárendeléseket a VT elküldi, amint a joystick csatlakozik.", LV_SYMBOL_WARNING " No joystick (AUX input unit) loaded. The VT sends the stored assignments as soon as the joystick connects."));
 	}
 	else
 	{
-		lv_label_set_text(hint, "Érints meg egy funkciót, majd nyomd meg a joystick gombját (vagy válassz a listából). A hozzárendelést a VT megjegyzi.");
+		lv_label_set_text(hint, tr("Érints meg egy funkciót, majd nyomd meg a joystick gombját (vagy válassz a listából). A hozzárendelést a VT megjegyzi.", "Tap a function, then press the joystick button (or pick from the list). The VT remembers the assignment."));
 	}
 
 	// Gépek
@@ -233,6 +235,7 @@ void UiAux::rebuild()
 	for (std::size_t i = 0; i < implements.size(); i++)
 	{
 		lv_obj_t *tile = lv_button_create(implementRow);
+		lv_obj_set_style_shadow_width(tile, 0, 0);
 		lv_obj_set_size(tile, ICON + 16, ICON + 16);
 		lv_obj_set_style_pad_all(tile, 0, 0);
 		const bool selected = (implements[i] == implement);
@@ -248,13 +251,14 @@ void UiAux::rebuild()
 	lv_obj_clean(list);
 	if (nullptr == implement)
 	{
-		text(list, "Nincs betöltve olyan gép, amelynek joystickkal vezérelhető (AUX) funkciója van.", 20, COLOUR_DIM);
+		text(list, tr("Nincs betöltve olyan gép, amelynek joystickkal vezérelhető (AUX) funkciója van.", "No machine with joystick-controllable (AUX) functions is loaded."), 20, COLOUR_DIM);
 		return;
 	}
 	for (std::size_t i = 0; i < functions.size(); i++)
 	{
 		const auto &f = functions[i];
 		lv_obj_t *row = lv_button_create(list);
+		lv_obj_set_style_shadow_width(row, 0, 0);
 		lv_obj_set_width(row, lv_pct(100));
 		lv_obj_set_height(row, ICON + 16);
 		lv_obj_set_style_bg_color(row, COLOUR_ROW, 0);
@@ -276,7 +280,7 @@ void UiAux::rebuild()
 		lv_obj_remove_flag(info, LV_OBJ_FLAG_CLICKABLE);
 		text(info, vt_aux::type_name(f.type), 18, COLOUR_TEXT, true);
 		char idText[32];
-		std::snprintf(idText, sizeof(idText), "Funkció #%u", static_cast<unsigned>(f.functionId));
+		std::snprintf(idText, sizeof(idText), tr("Funkció #%u", "Function #%u"), static_cast<unsigned>(f.functionId));
 		text(info, idText, 15, COLOUR_DIM);
 
 		text(row, LV_SYMBOL_RIGHT, 22, COLOUR_DIM);
@@ -303,7 +307,7 @@ void UiAux::rebuild()
 		if (vt_aux::NULL_ID != f.inputId)
 		{
 			char inputText[48];
-			std::snprintf(inputText, sizeof(inputText), "Bemenet #%u%s", static_cast<unsigned>(f.inputId), f.fromPreferred ? " (a gép kedvence)" : "");
+			std::snprintf(inputText, sizeof(inputText), tr("Bemenet #%u%s", "Input #%u%s"), static_cast<unsigned>(f.inputId), f.fromPreferred ? tr(" (a gép kedvence)", " (machine preferred)") : "");
 			text(status, inputText, 15, COLOUR_DIM);
 		}
 	}
@@ -347,7 +351,7 @@ void UiAux::tick()
 				assign(unit, inputId);
 				return;
 			}
-			picker_message(LV_SYMBOL_WARNING " Ez a gomb nem illik ehhez a funkcióhoz (más típusú). Próbálj másikat.", true);
+			picker_message(tr(LV_SYMBOL_WARNING " Ez a gomb nem illik ehhez a funkcióhoz (más típusú). Próbálj másikat.", LV_SYMBOL_WARNING " This button does not fit this function (different type). Try another."), true);
 		}
 		return;
 	}
@@ -415,9 +419,9 @@ void UiAux::open_picker(std::size_t functionIndex)
 	lv_obj_set_style_pad_column(titleRow, 12, 0);
 	lv_obj_t *functionIcon = icon_box(titleRow, ICON);
 	renderer.render_designator(functionIcon, implement, pickerFunctionId, ICON);
-	text(titleRow, "Nyomd meg a joystick gombját,\nvagy válassz a listából:", 22, COLOUR_TEXT, true);
+	text(titleRow, tr("Nyomd meg a joystick gombját,\nvagy válassz a listából:", "Press the joystick button,\nor pick from the list:"), 22, COLOUR_TEXT, true);
 
-	pickerMessage = text(panel, pickerInputs.empty() ? "Nincs ehhez a funkcióhoz illő joystick bemenet." : vt_aux::type_name(pickerFunctionType), 18,
+	pickerMessage = text(panel, pickerInputs.empty() ? tr("Nincs ehhez a funkcióhoz illő joystick bemenet.", "No joystick input fits this function.") : vt_aux::type_name(pickerFunctionType), 18,
 	                     pickerInputs.empty() ? COLOUR_ERROR : COLOUR_DIM);
 	lv_label_set_long_mode(pickerMessage, LV_LABEL_LONG_MODE_WRAP);
 	lv_obj_set_width(pickerMessage, lv_pct(100));
@@ -435,6 +439,7 @@ void UiAux::open_picker(std::size_t functionIndex)
 	{
 		const auto &input = pickerInputs[i];
 		lv_obj_t *cell = lv_button_create(grid);
+		lv_obj_set_style_shadow_width(cell, 0, 0);
 		lv_obj_set_size(cell, 108, 118);
 		lv_obj_set_style_bg_color(cell, COLOUR_ROW, 0);
 		lv_obj_set_style_pad_all(cell, 6, 0);
@@ -454,11 +459,11 @@ void UiAux::open_picker(std::size_t functionIndex)
 	lv_obj_set_height(buttons, LV_SIZE_CONTENT);
 	lv_obj_set_flex_flow(buttons, LV_FLEX_FLOW_ROW);
 	lv_obj_set_flex_align(buttons, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-	lv_obj_t *remove = button(buttons, "Hozzárendelés törlése", lv_color_make(0x80, 0x30, 0x30));
+	lv_obj_t *remove = button(buttons, tr("Hozzárendelés törlése", "Remove assignment"), lv_color_make(0x80, 0x30, 0x30));
 	lv_obj_add_event_cb(remove, on_pick_remove, LV_EVENT_CLICKED, this);
-	lv_obj_t *preferred = button(buttons, "A gép kedvence", lv_color_make(0x3A, 0x41, 0x4A));
+	lv_obj_t *preferred = button(buttons, tr("A gép kedvence", "Machine preferred"), lv_color_make(0x3A, 0x41, 0x4A));
 	lv_obj_add_event_cb(preferred, on_pick_preferred, LV_EVENT_CLICKED, this);
-	lv_obj_t *cancel = button(buttons, "Mégse", lv_color_make(0x3A, 0x41, 0x4A));
+	lv_obj_t *cancel = button(buttons, tr("Mégse", "Cancel"), lv_color_make(0x3A, 0x41, 0x4A));
 	lv_obj_add_event_cb(cancel, on_pick_cancel, LV_EVENT_CLICKED, this);
 }
 

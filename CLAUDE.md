@@ -31,6 +31,13 @@ A kommunikáció és a kódkommentek magyarul.
 - Indulóképernyő: `main/assets/splash.rgb565` (1024×600 RGB565, beágyazva), forrása `tools/splash/splash.html`,
   újragenerálás: `python3 tools/splash/make_splash.py`. A verziószámot a `main.cpp` írja rá. Min. 2,5 mp,
   közben indul a Wi-Fi és az ISOBUS; a beállításokban kikapcsolható (`showSplash`).
+- Beállítások: csoport csempék (`add_page(ikon, csempe név, cím)`) + oldalanként külön, a legtöbb görgetés nélkül;
+  az alsó Mentés/Újraindítás gombok mindig látszanak. Gombokon nincs árnyék (görgetésnél drága).
+- Nyelv: a terminál saját felülete `tr("magyar", "English")` (`ui_text.hpp`), induláskor a `uiLanguage`
+  beállításból (NVS "uilang"); új felületi szöveget mindig `tr()`-rel írj. A gépeknek küldött nyelv külön beállítás.
+  Előnézet: `--english`, `--settings --page N`.
+- JC8012 kijelző: a flush a PPA-val (hardveres SRM) forgat/másol a DPI képkocka pufferbe, két LVGL puffer,
+  a flush_ready a PPA megszakításából jön; ha a PPA nem indul, szoftveres tartalék.
 - Fontok: Tiny TTF (DejaVu Sans / Sans Mono), méret a VT karaktercella alapján, fix szélességnél betűköz
   igazítással. Szimbólumok (LV_SYMBOL_*) a Montserrat fallback-ből jönnek.
 

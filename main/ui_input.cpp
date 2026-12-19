@@ -1,5 +1,6 @@
 // Beviteli párbeszédablakok (lásd ui_input.hpp)
 #include "ui_input.hpp"
+#include "ui_text.hpp"
 
 #include "vt_fonts.hpp"
 #include "vt_layout.hpp"
@@ -19,6 +20,7 @@ namespace
 	lv_obj_t *make_button(lv_obj_t *parent, const char *text, lv_color_t colour, int width)
 	{
 		lv_obj_t *button = lv_button_create(parent);
+		lv_obj_set_style_shadow_width(button, 0, 0);
 		lv_obj_set_size(button, width, 64);
 		lv_obj_set_style_bg_color(button, colour, 0);
 		lv_obj_t *label = lv_label_create(button);
@@ -125,13 +127,13 @@ void UiInput::open_number()
 	format.decimalSymbol = '.';
 	const std::string current = vt_text::format_number(vt_text::scaled_value(raw, offset, scale), format);
 
-	lv_obj_t *panel = create_modal("Érték megadása", 620, 560);
+	lv_obj_t *panel = create_modal(tr("Érték megadása", "Enter value"), 620, 560);
 
 	char range[96];
 	vt_text::NumberFormat rangeFormat;
 	rangeFormat.decimals = decimals;
 	rangeFormat.decimalSymbol = server.decimal_symbol();
-	std::snprintf(range, sizeof(range), "Tartomány: %s ... %s",
+	std::snprintf(range, sizeof(range), tr("Tartomány: %s ... %s", "Range: %s ... %s"),
 	              vt_text::format_number(minDisplayed, rangeFormat).c_str(),
 	              vt_text::format_number(maxDisplayed, rangeFormat).c_str());
 	lv_obj_t *rangeLabel = lv_label_create(panel);
@@ -185,7 +187,7 @@ void UiInput::open_string()
 		current.pop_back(); // a kitöltő szóközök nélkül szerkesztjük
 	}
 
-	lv_obj_t *panel = create_modal("Szöveg megadása", 1000, 580);
+	lv_obj_t *panel = create_modal(tr("Szöveg megadása", "Enter text"), 1000, 580);
 
 	textArea = lv_textarea_create(panel);
 	lv_textarea_set_one_line(textArea, true);
@@ -216,7 +218,7 @@ void UiInput::open_list()
 
 	const int itemW = std::max<int>(120, std::min<int>(object->get_width(), 560));
 	const int itemH = std::max<int>(56, std::min<int>(object->get_height(), 200));
-	lv_obj_t *panel = create_modal("Válassz", itemW + 80, 560);
+	lv_obj_t *panel = create_modal(tr("Válassz", "Choose"), itemW + 80, 560);
 
 	lv_obj_t *list = lv_obj_create(panel);
 	lv_obj_remove_style_all(list);
@@ -229,6 +231,7 @@ void UiInput::open_list()
 	for (std::uint16_t i = 0; i < object->get_number_children(); i++)
 	{
 		lv_obj_t *item = lv_button_create(list);
+		lv_obj_set_style_shadow_width(item, 0, 0);
 		lv_obj_set_size(item, itemW + 8, itemH + 8);
 		lv_obj_set_style_bg_color(item, lv_color_make(0x40, 0x48, 0x55), 0);
 		lv_obj_set_style_pad_all(item, 4, 0);
@@ -246,7 +249,7 @@ void UiInput::open_list()
 		renderer.render_object_preview(content, workingSet, object->get_child_id(i), 1.0f);
 	}
 
-	lv_obj_t *cancel = make_button(panel, "Mégse", lv_color_make(0x80, 0x30, 0x30), 180);
+	lv_obj_t *cancel = make_button(panel, tr("Mégse", "Cancel"), lv_color_make(0x80, 0x30, 0x30), 180);
 	lv_obj_align(cancel, LV_ALIGN_BOTTOM_RIGHT, 0, 0);
 	lv_obj_add_event_cb(cancel, on_cancel, LV_EVENT_CLICKED, this);
 }
@@ -287,14 +290,14 @@ void UiInput::confirm_number()
 	const double value = std::strtod(text.c_str(), &end);
 	if (text.empty() || (end == text.c_str()))
 	{
-		lv_label_set_text(errorLabel, "Érvénytelen szám");
+		lv_label_set_text(errorLabel, tr("Érvénytelen szám", "Invalid number"));
 		return;
 	}
 	// Kis tűrés a kerekítés miatt
 	const double tolerance = 0.5 * std::abs(static_cast<double>(scale));
 	if ((value < (minDisplayed - tolerance)) || (value > (maxDisplayed + tolerance)))
 	{
-		lv_label_set_text(errorLabel, "A tartományon kívül esik");
+		lv_label_set_text(errorLabel, tr("A tartományon kívül esik", "Out of range"));
 		return;
 	}
 

@@ -18,6 +18,7 @@
 class UiShell
 {
 public:
+	void select_page(std::size_t index); ///< Beállítás csoport kiválasztása
 	UiShell(EspVtServer &server, VtRenderer &renderer);
 
 	/// A képernyő felépítése és a ciklikus frissítés indítása
@@ -35,6 +36,8 @@ private:
 	int tile_size() const;
 	void create_vt_area(lv_obj_t *screen);
 	void create_settings(lv_obj_t *screen);
+	lv_obj_t *add_page(const char *symbol, const char *tileName, const char *title); ///< Beállítás csoport (csempe + oldal)
+	static void on_page_tile(lv_event_t *event);
 
 	void tick();
 	void refresh_sidebar();
@@ -43,7 +46,6 @@ private:
 	void refresh_pool_list();
 	void show_identify();
 
-	lv_obj_t *add_section(const char *title);
 	lv_obj_t *add_row(lv_obj_t *section, const char *label);
 	lv_obj_t *add_dropdown(lv_obj_t *section, const char *label, const char *options, std::uint32_t selected);
 	lv_obj_t *add_textarea(lv_obj_t *section, const char *label, const std::string &value, bool password);
@@ -108,6 +110,12 @@ private:
 
 	// Beállítások
 	lv_obj_t *settingsView = nullptr;
+	lv_obj_t *pageTiles = nullptr; ///< A csoportok csempéi (felül)
+	lv_obj_t *pageArea = nullptr; ///< Az oldalak helye (a csempék alatt)
+	std::vector<lv_obj_t *> pages;
+	std::vector<lv_obj_t *> tiles;
+	std::size_t currentPage = 0;
+	lv_obj_t *uiLanguageDropdown = nullptr;
 	lv_obj_t *keyboard = nullptr;
 	lv_obj_t *versionDropdown = nullptr;
 	lv_obj_t *languageDropdown = nullptr;

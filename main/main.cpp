@@ -3,6 +3,7 @@
 // Indulási sorrend: NVS + beállítások → pool tároló (FAT) → kijelző → ISOBUS (CAN + VT szerver)
 // → felület → Wi-Fi/OTA. Ha minden elindult, a firmware "jónak" jelöli magát (OTA visszaállás védelem).
 #include "app_settings.hpp"
+#include "ui_text.hpp"
 #include "board.hpp"
 #include "vt_layout.hpp"
 #include "isobus_task.hpp"
@@ -145,6 +146,7 @@ extern "C" void app_main()
 	static VtStorage storage(STORAGE_MOUNT);
 
 	// Elrendezés: álló (két gép) csak ott, ahol a lap támogatja; a VT szerver is ebből jelenti a méreteket
+	ui_text::english = (1u == settings.uiLanguage);
 	const bool portrait = board::display_rotation_supported() && settings.portraitLayout;
 	vt_layout::configure(portrait);
 	if (portrait)

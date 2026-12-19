@@ -65,6 +65,7 @@ void app_settings_load()
 	s.sdCanTrace = (0 != read_u8(handle, "sdcan", s.sdCanTrace ? 1 : 0));
 	s.canTiming = read_u8(handle, "cantiming", s.canTiming);
 	s.portraitLayout = (0 != read_u8(handle, "portrait", s.portraitLayout ? 1 : 0));
+	s.uiLanguage = read_u8(handle, "uilang", s.uiLanguage);
 	nvs_get_u64(handle, "topws", &s.topWorkingSetName);
 	nvs_close(handle);
 
@@ -107,6 +108,7 @@ void app_settings_save()
 	nvs_set_u8(handle, "sdcan", s.sdCanTrace ? 1 : 0);
 	nvs_set_u8(handle, "cantiming", s.canTiming);
 	nvs_set_u8(handle, "portrait", s.portraitLayout ? 1 : 0);
+	nvs_set_u8(handle, "uilang", s.uiLanguage);
 	nvs_set_u64(handle, "topws", s.topWorkingSetName);
 	nvs_commit(handle);
 	nvs_close(handle);

@@ -8,6 +8,7 @@
 #include "lvgl.h"
 
 #include "ui_shell.hpp"
+#include "ui_text.hpp"
 #include "vt_layout.hpp"
 #include "vt_renderer.hpp"
 #include "vt_server.hpp"
@@ -192,6 +193,7 @@ int main(int argc, char **argv)
 	}
 	bool shellMode = false;
 	bool settingsMode = false;
+	int settingsPage = 0;
 	bool auxMode = false;
 	bool portraitMode = false;
 	const char *secondPool = nullptr;
@@ -207,6 +209,16 @@ int main(int argc, char **argv)
 		if (("--second" == argument) && ((i + 1) < argc))
 		{
 			secondPool = argv[++i];
+			continue;
+		}
+		if (("--page" == argument) && ((i + 1) < argc))
+		{
+			settingsPage = std::atoi(argv[++i]);
+			continue;
+		}
+		if ("--english" == argument)
+		{
+			ui_text::english = true;
 			continue;
 		}
 		if ("--portrait" == argument)
@@ -327,6 +339,7 @@ int main(int argc, char **argv)
 		if (settingsMode)
 		{
 			shell.show_settings(true);
+			shell.select_page(static_cast<std::size_t>(settingsPage));
 		}
 		UiAux auxScreen(server, shellRenderer);
 		if (auxMode)
