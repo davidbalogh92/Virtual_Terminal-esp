@@ -53,6 +53,11 @@ typedef struct
 } ring_t;
 
 static portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;
+/* A kártya mérete / szabad helye gyorsítótárban: a FAT32 szabad hely számítása (f_getfree) az egész
+ * FAT táblát végigolvashatja, és közben a napló írása vagy egy másik lekérdezés a kötet zárjára vár
+ * ("Failed to get number of free clusters (15)" = FR_TIMEOUT). Csak a napló task frissíti. */
+static volatile uint64_t s_cachedTotal;
+static volatile uint64_t s_cachedFree;
 static ring_t s_logRing;
 static ring_t s_canRing;
 static vprintf_like_t s_originalVprintf = NULL;
@@ -205,7 +210,11 @@ static void cleanup_old_files(void)
 	{
 		uint64_t total = 0;
 		uint64_t freeBytes = 0;
-		esp_vfs_fat_info(SD_MOUNT_POINT, &total, &freeBytes);
+		if (ESP_OK == esp_vfs_fat_info(SD_MOUNT_POINT, &total, &freeBytes))
+		{
+			s_cachedTotal = total;
+			s_cachedFree = freeBytes;
+		}
 
 		DIR *dir = opendir(LOG_DIRECTORY);
 		if (NULL == dir)
@@ -374,6 +383,8 @@ static void start_files(void)
 	uint64_t total = 0;
 	uint64_t freeBytes = 0;
 	esp_vfs_fat_info(SD_MOUNT_POINT, &total, &freeBytes);
+	s_cachedTotal = total;
+	s_cachedFree = freeBytes;
 	ESP_LOGI(TAG, "SD-kártya: %llu MB, szabad %llu MB; napló: %s", (unsigned long long)(total >> 20), (unsigned long long)(freeBytes >> 20), s_logName);
 }
 
@@ -474,7 +485,8 @@ void sdlog_get_status(sdlog_status_t *status)
 	strncpy(status->formatMessage, s_formatMessage, sizeof(status->formatMessage) - 1);
 	if (s_mounted)
 	{
-		esp_vfs_fat_info(SD_MOUNT_POINT, &status->totalBytes, &status->freeBytes);
+		status->totalBytes = s_cachedTotal;
+		status->freeBytes = s_cachedFree;
 		strncpy(status->currentLog, s_logName, sizeof(status->currentLog) - 1);
 	}
 }
