@@ -19,6 +19,7 @@
 #include "driver/i2c_master.h"
 #include "driver/i2s_std.h"
 #include "driver/ledc.h"
+#include "driver/ppa.h"
 #include "esp_cache.h"
 #include "esp_codec_dev.h"
 #include "esp_codec_dev_defaults.h"
@@ -62,7 +63,7 @@ static const char *TAG = "board";
 #define DSI_PHY_LDO_CHANNEL 3
 #define DSI_PHY_LDO_MV 2500
 
-#define LVGL_BUFFER_LINES 120
+#define LVGL_BUFFER_LINES 160 /* két ilyen puffer: amíg a PPA az egyiket másolja, az LVGL a másikba rajzol */
 #define LVGL_TASK_STACK (32 * 1024)
 
 #define NVS_NAMESPACE "board"
@@ -71,6 +72,7 @@ static i2c_master_bus_handle_t s_i2c;
 static esp_lcd_panel_handle_t s_panel;
 static uint8_t *s_frameBuffer;
 static lv_display_t *s_display;
+static ppa_client_handle_t s_ppa; /* NULL: szoftveres forgatás (tartalék) */
 static bool s_touchOk;
 static uint8_t s_touchFlags;
 static bool s_flipped;
@@ -324,20 +326,17 @@ static uint32_t tick_ms(void)
 	return (uint32_t)(esp_timer_get_time() / 1000);
 }
 
-/* A logikai (fekvő) terület elforgatása közvetlenül a panel (álló) képkocka pufferébe */
-static void flush(lv_display_t *display, const lv_area_t *area, uint8_t *pixels)
+/* Szoftveres tartalék: a logikai terület elforgatása / másolása a panel képkocka pufferébe */
+static void flush_software(lv_display_t *display, const lv_area_t *area, const lv_area_t *target, uint8_t *pixels, uint32_t sourceStride)
 {
 	const int32_t width = lv_area_get_width(area);
 	const int32_t height = lv_area_get_height(area);
-	const uint32_t sourceStride = lv_draw_buf_width_to_stride(width, LV_COLOR_FORMAT_RGB565);
-	lv_area_t target = *area;
-	lv_display_rotate_area(display, &target);
 	const uint32_t targetStride = PANEL_W * PANEL_BYTES_PER_PIXEL;
-	uint8_t *destination = s_frameBuffer + ((size_t)target.y1 * targetStride) + ((size_t)target.x1 * PANEL_BYTES_PER_PIXEL);
+	uint8_t *destination = s_frameBuffer + ((size_t)target->y1 * targetStride) + ((size_t)target->x1 * PANEL_BYTES_PER_PIXEL);
 	const lv_display_rotation_t rot = lv_display_get_rotation(display);
 	if (LV_DISPLAY_ROTATION_0 == rot)
 	{
-		for (int32_t row = 0; row < height; row++) /* álló mód: nincs forgatás, csak másolás */
+		for (int32_t row = 0; row < height; row++)
 		{
 			memcpy(destination + (size_t)row * targetStride, pixels + (size_t)row * sourceStride, (size_t)width * PANEL_BYTES_PER_PIXEL);
 		}
@@ -346,9 +345,106 @@ static void flush(lv_display_t *display, const lv_area_t *area, uint8_t *pixels)
 	{
 		lv_draw_sw_rotate(pixels, destination, width, height, sourceStride, targetStride, rot, LV_COLOR_FORMAT_RGB565);
 	}
-	esp_cache_msync(s_frameBuffer + ((size_t)target.y1 * targetStride), (size_t)lv_area_get_height(&target) * targetStride,
+	esp_cache_msync(s_frameBuffer + ((size_t)target->y1 * targetStride), (size_t)lv_area_get_height(target) * targetStride,
 	                ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
+}
+
+/* PPA kész (megszakításban): a puffer újra az LVGL-é */
+static bool ppa_done(ppa_client_handle_t client, ppa_event_data_t *event, void *userData)
+{
+	(void)client;
+	(void)event;
+	lv_display_flush_ready((lv_display_t *)userData);
+	return false;
+}
+
+/* Hardveres forgatás és másolás a PPA-val (ESP32-P4 képfeldolgozó). Az LVGL forgatási iránya
+ * (90 = az óramutatóval ellentétes) megegyezik a PPA szögeivel. A gyorsítótár kezelését
+ * (bemenet visszaírás, kimenet érvénytelenítés) a PPA meghajtó végzi. */
+static bool flush_ppa(lv_display_t *display, const lv_area_t *area, const lv_area_t *target, uint8_t *pixels, uint32_t sourceStride)
+{
+	ppa_srm_rotation_angle_t angle = PPA_SRM_ROTATION_ANGLE_0;
+	switch (lv_display_get_rotation(display))
+	{
+	case LV_DISPLAY_ROTATION_90:
+		angle = PPA_SRM_ROTATION_ANGLE_90;
+		break;
+	case LV_DISPLAY_ROTATION_180:
+		angle = PPA_SRM_ROTATION_ANGLE_180;
+		break;
+	case LV_DISPLAY_ROTATION_270:
+		angle = PPA_SRM_ROTATION_ANGLE_270;
+		break;
+	default:
+		break;
+	}
+	ppa_srm_oper_config_t operation = {
+		.in = {
+			.buffer = pixels,
+			.pic_w = sourceStride / PANEL_BYTES_PER_PIXEL,
+			.pic_h = (uint32_t)lv_area_get_height(area),
+			.block_w = (uint32_t)lv_area_get_width(area),
+			.block_h = (uint32_t)lv_area_get_height(area),
+			.block_offset_x = 0,
+			.block_offset_y = 0,
+			.srm_cm = PPA_SRM_COLOR_MODE_RGB565,
+		},
+		.out = {
+			.buffer = s_frameBuffer,
+			.buffer_size = PANEL_W * PANEL_H * PANEL_BYTES_PER_PIXEL,
+			.pic_w = PANEL_W,
+			.pic_h = PANEL_H,
+			.block_offset_x = (uint32_t)target->x1,
+			.block_offset_y = (uint32_t)target->y1,
+			.srm_cm = PPA_SRM_COLOR_MODE_RGB565,
+		},
+		.rotation_angle = angle,
+		.scale_x = 1.0f,
+		.scale_y = 1.0f,
+		.mirror_x = false,
+		.mirror_y = false,
+		.rgb_swap = false,
+		.byte_swap = false,
+		.mode = PPA_TRANS_MODE_NON_BLOCKING,
+		.user_data = display,
+	};
+	return ESP_OK == ppa_do_scale_rotate_mirror(s_ppa, &operation);
+}
+
+static void flush(lv_display_t *display, const lv_area_t *area, uint8_t *pixels)
+{
+	const uint32_t sourceStride = lv_draw_buf_width_to_stride(lv_area_get_width(area), LV_COLOR_FORMAT_RGB565);
+	lv_area_t target = *area;
+	lv_display_rotate_area(display, &target);
+	if ((NULL != s_ppa) && flush_ppa(display, area, &target, pixels, sourceStride))
+	{
+		return; /* a flush_ready a PPA megszakításából jön */
+	}
+	flush_software(display, area, &target, pixels, sourceStride);
 	lv_display_flush_ready(display);
+}
+
+static void ppa_start(void)
+{
+	const ppa_client_config_t config = {
+		.oper_type = PPA_OPERATION_SRM,
+		.max_pending_trans_num = 1,
+	};
+	if (ESP_OK != ppa_register_client(&config, &s_ppa))
+	{
+		ESP_LOGW(TAG, "PPA nem érhető el, szoftveres forgatás");
+		s_ppa = NULL;
+		return;
+	}
+	const ppa_event_callbacks_t callbacks = {
+		.on_trans_done = ppa_done,
+	};
+	if (ESP_OK != ppa_client_register_event_callbacks(s_ppa, &callbacks))
+	{
+		ppa_unregister_client(s_ppa);
+		s_ppa = NULL;
+		ESP_LOGW(TAG, "PPA visszahívás hiba, szoftveres forgatás");
+	}
 }
 
 static void touch_read(lv_indev_t *indev, lv_indev_data_t *data)
@@ -413,13 +509,16 @@ bool vt_board_display_start(bool portrait)
 	s_display = lv_display_create(PANEL_W, PANEL_H);
 	lv_display_set_color_format(s_display, LV_COLOR_FORMAT_RGB565);
 	const uint32_t bufferSize = (uint32_t)PANEL_H * LVGL_BUFFER_LINES * PANEL_BYTES_PER_PIXEL;
-	void *buffer = heap_caps_aligned_alloc(64, bufferSize, MALLOC_CAP_SPIRAM);
-	if (NULL == buffer)
+	/* 128 bájtra igazítva: a PPA DMA és a gyorsítótár sor határán kell kezdődnie */
+	void *buffer = heap_caps_aligned_alloc(128, bufferSize, MALLOC_CAP_SPIRAM);
+	void *secondBuffer = heap_caps_aligned_alloc(128, bufferSize, MALLOC_CAP_SPIRAM);
+	if ((NULL == buffer) || (NULL == secondBuffer))
 	{
 		ESP_LOGE(TAG, "Nincs memória az LVGL puffernek");
 		return false;
 	}
-	lv_display_set_buffers(s_display, buffer, NULL, bufferSize, LV_DISPLAY_RENDER_MODE_PARTIAL);
+	ppa_start();
+	lv_display_set_buffers(s_display, buffer, secondBuffer, bufferSize, LV_DISPLAY_RENDER_MODE_PARTIAL);
 	lv_display_set_flush_cb(s_display, flush);
 	s_flipped = (0 != nvs_get("flip", 0));
 	lv_display_set_rotation(s_display, rotation(s_flipped));
@@ -438,7 +537,8 @@ bool vt_board_display_start(bool portrait)
 		return false;
 	}
 	vt_board_set_brightness(100);
-	ESP_LOGI(TAG, "Kijelző kész: %s, %s, érintés: %s", s_portrait ? "álló 800x1280" : "fekvő 1280x800", s_flipped ? "fejjel lefelé" : "normál",
+	ESP_LOGI(TAG, "Kijelző kész: %s, %s, forgatás: %s, érintés: %s", s_portrait ? "álló 800x1280" : "fekvő 1280x800", s_flipped ? "fejjel lefelé" : "normál",
+	         (NULL != s_ppa) ? "PPA (hardveres)" : "szoftveres",
 	         s_touchOk ? "rendben" : "HIBA");
 	return true;
 }
