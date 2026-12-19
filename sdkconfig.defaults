@@ -71,3 +71,8 @@ CONFIG_LV_FONT_MONTSERRAT_28=y
 CONFIG_LV_FONT_MONTSERRAT_36=y
 CONFIG_LV_USE_SYSMON=n
 CONFIG_LV_USE_PERF_MONITOR=n
+
+# CAN (TWAI) megszakítás a belső RAM-ból: a kód PSRAM-ból fut (XIP), és a nagy kijelző képfrissítése
+# vagy a flash írás alatt a megszakítás késhet → a TWAI hardver FIFO túlcsordul, keretek vesznek el
+# (pool feltöltésnél "bad sequence number" és újrakezdés, főleg ha két gép egyszerre tölt fel)
+CONFIG_TWAI_ISR_IN_IRAM=y

@@ -21,6 +21,7 @@ namespace isobus_task
 		std::uint32_t txErrors = 0; ///< TWAI adási hibaszámláló (128 felett: senki nem nyugtáz)
 		std::uint32_t rxErrors = 0; ///< TWAI vételi hibaszámláló
 		std::uint32_t busErrors = 0; ///< Buszhibák száma az indulás óta
+		std::uint32_t rxLost = 0; ///< Elveszett fogadott keret (a TWAI sor megtelt / vételi túlcsordulás), indulás óta
 		std::string diagnosis; ///< Rövid magyar összefoglaló, ha valami nincs rendben (különben üres)
 	};
 

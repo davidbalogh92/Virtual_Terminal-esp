@@ -72,3 +72,16 @@ add_executable(aux_sim
   ${AGISO_ROOT}/hardware_integration/src/virtual_can_plugin.cpp)
 target_include_directories(aux_sim PRIVATE ${MAIN_DIR})
 target_link_libraries(aux_sim PRIVATE agiso lvgl m)
+
+add_executable(upload_sim
+  upload_sim.cpp
+  board_host.cpp
+  host_stubs.cpp
+  ${MAIN_DIR}/vt_text.cpp
+  ${MAIN_DIR}/vt_storage.cpp
+  ${MAIN_DIR}/vt_server.cpp
+  ${MAIN_DIR}/vt_server_aux.cpp
+  ${MAIN_DIR}/vt_aux.cpp
+  ${AGISO_ROOT}/hardware_integration/src/virtual_can_plugin.cpp)
+target_include_directories(upload_sim PRIVATE ${MAIN_DIR})
+target_link_libraries(upload_sim PRIVATE agiso lvgl m)

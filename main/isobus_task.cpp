@@ -162,15 +162,17 @@ namespace
 				const isobus_task::Status diagnosis = isobus_task::status();
 				static std::uint32_t lastBusErrors = 0;
 				static std::uint32_t lastFrames = 0;
+				static std::uint32_t lastLost = 0;
 				// Akkor is naplóz, ha új buszhiba jött, vagy a fogadás még alig indult el (az első percben)
-				const bool newErrors = (diagnosis.busErrors != lastBusErrors);
+				const bool newErrors = (diagnosis.busErrors != lastBusErrors) || (diagnosis.rxLost != lastLost);
+				lastLost = diagnosis.rxLost;
 				const bool earlyPhase = (loop_ms < 70000u) && (diagnosis.framesReceived != lastFrames || 0 == diagnosis.framesReceived);
 				lastBusErrors = diagnosis.busErrors;
 				lastFrames = diagnosis.framesReceived;
 				if (!diagnosis.diagnosis.empty() || newErrors || earlyPhase)
 				{
-					VT_LOGW(TAG, "CAN: %s (fogadott %u, adási hiba %u, vételi hiba %u, buszhiba %u)", diagnosis.diagnosis.empty() ? "állapot" : diagnosis.diagnosis.c_str(),
-					        static_cast<unsigned>(diagnosis.framesReceived), static_cast<unsigned>(diagnosis.txErrors),
+					VT_LOGW(TAG, "CAN: %s (fogadott %u, elveszett %u, adási hiba %u, vételi hiba %u, buszhiba %u)", diagnosis.diagnosis.empty() ? "állapot" : diagnosis.diagnosis.c_str(),
+					        static_cast<unsigned>(diagnosis.framesReceived), static_cast<unsigned>(diagnosis.rxLost), static_cast<unsigned>(diagnosis.txErrors),
 					        static_cast<unsigned>(diagnosis.rxErrors), static_cast<unsigned>(diagnosis.busErrors));
 				}
 			}
@@ -311,6 +313,7 @@ namespace isobus_task
 			result.txErrors = twai.tx_error_counter;
 			result.rxErrors = twai.rx_error_counter;
 			result.busErrors = twai.bus_error_count;
+			result.rxLost = twai.rx_missed_count + twai.rx_overrun_count;
 			if (TWAI_STATE_BUS_OFF == twai.state)
 			{
 				result.diagnosis = "BUS OFF: túl sok adási hiba (bekötés?)";
