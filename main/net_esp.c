@@ -58,40 +58,65 @@ static const char PAGE_OTA[] =
   "x.onload=function(){document.getElementById('msg').textContent=x.responseText};"
   "x.onerror=function(){document.getElementById('msg').textContent='Hiba a feltöltésnél'};x.send(f)}</script>";
 
-static esp_err_t send_file_list(httpd_req_t *req, const char *directory, const char *prefix, const char *url)
+// Fájllista (alkönyvtárakkal). A pufferek a kupacon vannak: a HTTP szerver verme 8 kB, és
+// könyvtár szintenként ~2 kB-os verem pufferekkel a /vt/allo/<gép>/ mélység már túlcsordult
+// (a terminál újraindult, amikor a telefon megnyitotta az oldalt).
+#define FILE_LIST_MAX_DEPTH 4
+
+typedef struct
 {
+	char line[1200];
+	char path[600];
+	char nested[300];
+} file_list_buffers_t;
+
+static void send_file_list_level(httpd_req_t *req, const char *directory, const char *prefix, const char *url, int depth)
+{
+	if (depth > FILE_LIST_MAX_DEPTH)
+	{
+		return;
+	}
 	DIR *dir = opendir(directory);
 	if (dir == NULL)
 	{
-		return ESP_OK;
+		return;
+	}
+	file_list_buffers_t *b = malloc(sizeof(file_list_buffers_t));
+	if (b == NULL)
+	{
+		closedir(dir);
+		return;
 	}
 	struct dirent *entry;
-	char line[1200];
 	while ((entry = readdir(dir)) != NULL)
 	{
 		if (entry->d_name[0] == '.')
 		{
 			continue;
 		}
-		char path[600];
-		snprintf(path, sizeof(path), "%s/%s", directory, entry->d_name);
+		snprintf(b->path, sizeof(b->path), "%s/%s", directory, entry->d_name);
 		struct stat st;
-		if (stat(path, &st) != 0)
+		if (stat(b->path, &st) != 0)
 		{
 			continue;
 		}
 		if (S_ISDIR(st.st_mode))
 		{
-			char nested[300];
-			snprintf(nested, sizeof(nested), "%s%s/", prefix, entry->d_name);
-			send_file_list(req, path, nested, url);
+			snprintf(b->nested, sizeof(b->nested), "%s%s/", prefix, entry->d_name);
+			send_file_list_level(req, b->path, b->nested, url, depth + 1);
 			continue;
 		}
-		snprintf(line, sizeof(line), "<tr><td><a href='%s?f=%s%s'>%s%s</a></td><td>%ld bájt</td></tr>",
+		snprintf(b->line, sizeof(b->line), "<tr><td><a href='%s?f=%s%s'>%s%s</a></td><td>%ld bájt</td></tr>",
 		         url, prefix, entry->d_name, prefix, entry->d_name, (long)st.st_size);
-		httpd_resp_sendstr_chunk(req, line);
+		httpd_resp_sendstr_chunk(req, b->line);
 	}
+	free(b);
 	closedir(dir);
+}
+
+static esp_err_t send_file_list(httpd_req_t *req, const char *directory, const char *prefix, const char *url)
+{
+	send_file_list_level(req, directory, prefix, url, 0);
 	return ESP_OK;
 }
 
