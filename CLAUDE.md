@@ -52,6 +52,14 @@ A kommunikáció és a kódkommentek magyarul.
 - Hang: `audio_esp.c` (ES8311 a BSP-n át, 16 kHz, saját task, sorba tett parancsok, félbeszakítható).
   A szerver `control_audio_signal` felülírása csak sorba tesz. Hangerő: gép parancs × beállítás.
 
+## Pool verziók mentése
+
+- `save_version` (CAN oldal, mutex alatt) csak a `VersionWriteQueue`-ba tesz; a flash-re a `UiShell::tick()` írja
+  a mutex-en kívül (`save_replace`: ideiglenes fájl + átnevezés). Amíg nincs kint, a lista/betöltés a sorból megy.
+  Ok: a 200-300 kB-os írás másodpercekig tart, közben a VT státusz kimaradna, és a gépek (3 mp) újrakezdenék
+  a feltöltést. Szimulációban (`aux_sim`) is ugyanígy ürül a sor.
+- `is_ready()` csak a szerver listájában lévő munkakészletre igaz (újracsatlakozáskor a régi objektum kikerül).
+
 ## SD-kártya
 
 - `sdlog_esp.c`: saját csatolás (`sd_mount`, nem a BSP-é): 0-s SDMMC slot (CLK 43, CMD 44, D0-D3 39-42), táp

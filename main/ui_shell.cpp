@@ -395,6 +395,13 @@ void UiShell::assign_panes()
 		{
 			return false;
 		}
+		// A gép újracsatlakozásakor a szerver új munkakészletet hoz létre, a régi kikerül a listából,
+		// de magában még "kész" – a panelen nem maradhat (különben a régi, el nem frissülő képe látszik)
+		const auto &list = server.working_sets();
+		if (std::find(list.begin(), list.end(), ws) == list.end())
+		{
+			return false;
+		}
 		return std::static_pointer_cast<isobus::WorkingSet>(ws->get_working_set_object())->get_selectable();
 	};
 	auto name_of = [](const EspVtServer::WorkingSetPtr &ws) -> std::uint64_t {
@@ -437,6 +444,10 @@ void UiShell::assign_panes()
 	if (selectable(active))
 	{
 		lastShownActive = active;
+	}
+	else if ((nullptr != lastShownActive) && !selectable(lastShownActive))
+	{
+		lastShownActive.reset();
 	}
 
 	// Üres panel: a többi kiválasztható gép közül
@@ -1082,12 +1093,22 @@ void UiShell::tick()
 	std::uint64_t dumpName = 0;
 	std::vector<std::vector<std::uint8_t>> dumpParts;
 	const bool haveDump = server.take_pending_dump(dumpName, dumpParts);
+	VersionWriteQueue::Job versionJob;
+	const bool haveVersion = server.take_pending_version(versionJob);
 
 	lock.unlock();
 
 	if (haveDump)
 	{
 		server.storage().write_dump(dumpName, dumpParts);
+	}
+	if (haveVersion)
+	{
+		// A flash írás alatt a kijelző egy pillanatra megáll, de a CAN oldal (VT státusz) fut tovább
+		const bool ok = server.storage().save_replace(versionJob.clientName, versionJob.label, versionJob.data);
+		lock.lock();
+		server.finish_pending_version(versionJob, ok);
+		lock.unlock();
 	}
 
 	if ((now - lastStatusMs) >= STATUS_INTERVAL_MS)

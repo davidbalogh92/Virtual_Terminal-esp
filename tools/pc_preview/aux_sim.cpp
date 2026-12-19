@@ -141,6 +141,21 @@ int main(int argc, char **argv)
 				isobus::CANHardwareInterface::update();
 				server.tick();
 			}
+			{
+				// A UI task szerepe: a késleltetett pool mentés kiírása a mutex-en kívül
+				VersionWriteQueue::Job job;
+				bool have = false;
+				{
+					std::lock_guard<std::recursive_mutex> lock(server.mutex());
+					have = server.take_pending_version(job);
+				}
+				if (have)
+				{
+					const bool ok = storage.save_replace(job.clientName, job.label, job.data);
+					std::lock_guard<std::recursive_mutex> lock(server.mutex());
+					server.finish_pending_version(job, ok);
+				}
+			}
 			implement->update();
 			if (!joystickStarted && implement->get_is_connected())
 			{

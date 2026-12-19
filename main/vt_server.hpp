@@ -126,6 +126,11 @@ public:
 	/// A feltöltött pool hibakereső mentése: a UI task veszi át (mutex alatt), és mutex nélkül írja ki
 	bool take_pending_dump(std::uint64_t &clientName, std::vector<std::vector<std::uint8_t>> &parts);
 
+	/// Késleltetett verzió mentés (lásd VersionWriteQueue): a UI task mutex alatt átveszi,
+	/// mutex nélkül kiírja (write_pending_version), majd mutex alatt lezárja
+	bool take_pending_version(VersionWriteQueue::Job &job);
+	void finish_pending_version(const VersionWriteQueue::Job &job, bool ok);
+
 	VtStorage &storage()
 	{
 		return versionStorage;
@@ -249,6 +254,7 @@ private:
 	mutable std::vector<std::vector<std::uint8_t>> pendingDumpParts;
 	mutable std::uint64_t pendingDumpName = 0;
 	mutable bool pendingDump = false;
+	VersionWriteQueue versionWrites;
 	std::uint8_t audioVolumePercent = 100;
 
 	// ---- AUX-N ----

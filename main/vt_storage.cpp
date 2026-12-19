@@ -1,4 +1,5 @@
 // Object pool verziók tárolása FAT fájlrendszeren (lásd vt_storage.hpp)
+#include <algorithm>
 #include "vt_storage.hpp"
 
 #include "vt_log.hpp"
@@ -152,6 +153,40 @@ bool VtStorage::save(std::uint64_t clientName, const std::vector<std::uint8_t> &
 	return ok && closed;
 }
 
+bool VtStorage::save_replace(std::uint64_t clientName, const std::vector<std::uint8_t> &label, const std::vector<std::uint8_t> &data)
+{
+	if (label.empty() || !ensure_directory(rootDirectory) || !ensure_directory(pool_root()) || !ensure_directory(client_directory(clientName)))
+	{
+		VT_LOGE(TAG, "Nem hozható létre a könyvtár");
+		return false;
+	}
+	const std::string path = file_path(clientName, label);
+	const std::string temporary = client_directory(clientName) + "/mentes.tmp";
+	FILE *file = std::fopen(temporary.c_str(), "wb");
+	if (nullptr == file)
+	{
+		VT_LOGE(TAG, "Nem nyitható meg írásra: %s (errno %d)", temporary.c_str(), errno);
+		return false;
+	}
+	const bool written = data.empty() || (std::fwrite(data.data(), 1, data.size(), file) == data.size());
+	const bool closed = (0 == std::fclose(file));
+	if (!written || !closed)
+	{
+		VT_LOGE(TAG, "Írási hiba (megtelt a tároló?): %s", temporary.c_str());
+		unlink(temporary.c_str());
+		return false;
+	}
+	unlink(path.c_str()); // FAT-on a rename nem ír felül
+	if (0 != std::rename(temporary.c_str(), path.c_str()))
+	{
+		VT_LOGE(TAG, "Átnevezési hiba: %s (errno %d)", path.c_str(), errno);
+		unlink(temporary.c_str());
+		return false;
+	}
+	VT_LOGI(TAG, "Pool mentve: %s (%u bájt)", path.c_str(), static_cast<unsigned>(data.size()));
+	return true;
+}
+
 bool VtStorage::remove(std::uint64_t clientName, const std::vector<std::uint8_t> &label)
 {
 	return 0 == unlink(file_path(clientName, label).c_str());
@@ -272,4 +307,119 @@ bool VtStorage::write_file(const std::string &name, const std::vector<std::uint8
 	}
 	unlink(path.c_str());
 	return 0 == std::rename(temporary.c_str(), path.c_str());
+}
+
+// ---- VersionWriteQueue ------------------------------------------------------------------
+
+void VersionWriteQueue::cancel(std::uint64_t clientName, const std::vector<std::uint8_t> &label)
+{
+	for (auto it = entries.begin(); it != entries.end();)
+	{
+		if ((it->clientName == clientName) && (it->label == label))
+		{
+			if (it->inFlight)
+			{
+				it->cancelled = true;
+			}
+			else
+			{
+				it = entries.erase(it);
+				continue;
+			}
+		}
+		++it;
+	}
+}
+
+void VersionWriteQueue::cancel_all(std::uint64_t clientName, std::size_t labelLength)
+{
+	std::vector<std::vector<std::uint8_t>> toCancel;
+	for (const auto &entry : entries)
+	{
+		if ((entry.clientName == clientName) && (entry.label.size() == labelLength))
+		{
+			toCancel.push_back(entry.label);
+		}
+	}
+	for (const auto &label : toCancel)
+	{
+		cancel(clientName, label);
+	}
+}
+
+void VersionWriteQueue::append(std::uint64_t clientName, const std::vector<std::uint8_t> &label, const std::vector<std::uint8_t> &data)
+{
+	for (auto &entry : entries)
+	{
+		if ((entry.clientName == clientName) && (entry.label == label) && !entry.inFlight && !entry.cancelled)
+		{
+			entry.data.insert(entry.data.end(), data.begin(), data.end());
+			return;
+		}
+	}
+	Entry entry;
+	entry.id = nextId++;
+	entry.clientName = clientName;
+	entry.label = label;
+	entry.data = data;
+	entries.push_back(std::move(entry));
+}
+
+bool VersionWriteQueue::find(std::uint64_t clientName, const std::vector<std::uint8_t> &label, std::vector<std::uint8_t> &data) const
+{
+	// A legutóbbi érvényes bejegyzés számít (a sor végén a legfrissebb)
+	for (auto it = entries.rbegin(); it != entries.rend(); ++it)
+	{
+		if ((it->clientName == clientName) && (it->label == label) && !it->cancelled)
+		{
+			data = it->data;
+			return true;
+		}
+	}
+	return false;
+}
+
+std::vector<std::vector<std::uint8_t>> VersionWriteQueue::labels(std::uint64_t clientName, std::size_t labelLength) const
+{
+	std::vector<std::vector<std::uint8_t>> result;
+	for (const auto &entry : entries)
+	{
+		if ((entry.clientName == clientName) && (entry.label.size() == labelLength) && !entry.cancelled &&
+		    (std::find(result.begin(), result.end(), entry.label) == result.end()))
+		{
+			result.push_back(entry.label);
+		}
+	}
+	return result;
+}
+
+bool VersionWriteQueue::take(Job &job)
+{
+	for (auto &entry : entries)
+	{
+		if (!entry.inFlight && !entry.cancelled)
+		{
+			entry.inFlight = true;
+			job.id = entry.id;
+			job.clientName = entry.clientName;
+			job.label = entry.label;
+			job.data = entry.data;
+			return true;
+		}
+	}
+	return false;
+}
+
+bool VersionWriteQueue::finish(std::uint32_t id)
+{
+	for (auto it = entries.begin(); it != entries.end(); ++it)
+	{
+		if (it->id == id)
+		{
+			const bool cancelled = it->cancelled;
+			entries.erase(it);
+			return cancelled;
+		}
+	}
+	return false;
 }

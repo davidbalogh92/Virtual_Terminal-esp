@@ -103,9 +103,11 @@ bool EspVtServer::is_ready(const WorkingSetPtr &workingSet) const
 	{
 		return false;
 	}
+	// A gép újracsatlakozásakor a régi munkakészlet kikerül a listából: az már nem "kész"
 	return (ManagedWorkingSet::ObjectPoolProcessingThreadState::Joined == workingSet->get_object_pool_processing_state()) &&
 	  (0 == rejectedWorkingSets.count(workingSet)) &&
-	  (nullptr != workingSet->get_working_set_object());
+	  (nullptr != workingSet->get_working_set_object()) &&
+	  (std::find(managedWorkingSetList.begin(), managedWorkingSetList.end(), workingSet) != managedWorkingSetList.end());
 }
 
 bool EspVtServer::is_loading(const WorkingSetPtr &workingSet, float &progress) const
@@ -665,7 +667,15 @@ isobus::VirtualTerminalBase::SupportedWideCharsErrorCode EspVtServer::get_suppor
 std::vector<std::array<std::uint8_t, 7>> EspVtServer::get_versions(isobus::NAME clientNAME)
 {
 	std::vector<std::array<std::uint8_t, 7>> result;
-	for (const auto &label : versionStorage.list_labels(clientNAME.get_full_name(), 7))
+	auto labels7 = versionStorage.list_labels(clientNAME.get_full_name(), 7);
+	for (const auto &label : versionWrites.labels(clientNAME.get_full_name(), 7))
+	{
+		if (std::find(labels7.begin(), labels7.end(), label) == labels7.end())
+		{
+			labels7.push_back(label);
+		}
+	}
+	for (const auto &label : labels7)
 	{
 		std::array<std::uint8_t, 7> entry;
 		std::copy(label.begin(), label.end(), entry.begin());
@@ -682,7 +692,15 @@ std::vector<std::array<std::uint8_t, 32>> EspVtServer::get_extended_versions(iso
 	{
 		return result; // kiterjesztett címkék csak VT v5-től
 	}
-	for (const auto &label : versionStorage.list_labels(clientNAME.get_full_name(), 32))
+	auto labels32 = versionStorage.list_labels(clientNAME.get_full_name(), 32);
+	for (const auto &label : versionWrites.labels(clientNAME.get_full_name(), 32))
+	{
+		if (std::find(labels32.begin(), labels32.end(), label) == labels32.end())
+		{
+			labels32.push_back(label);
+		}
+	}
+	for (const auto &label : labels32)
 	{
 		std::array<std::uint8_t, 32> entry;
 		std::copy(label.begin(), label.end(), entry.begin());
@@ -704,20 +722,28 @@ std::vector<std::uint8_t> EspVtServer::get_supported_objects() const
 
 std::vector<std::uint8_t> EspVtServer::load_version(const std::vector<std::uint8_t> &versionLabel, isobus::NAME clientNAME)
 {
-	auto data = versionStorage.load(clientNAME.get_full_name(), versionLabel);
+	std::vector<std::uint8_t> data;
+	if (versionWrites.find(clientNAME.get_full_name(), versionLabel, data))
+	{
+		VT_LOGI(TAG, "Verzió betöltése (még mentés alatt, memóriából): %u bájt", static_cast<unsigned>(data.size()));
+		return data;
+	}
+	data = versionStorage.load(clientNAME.get_full_name(), versionLabel);
 	VT_LOGI(TAG, "Verzió betöltése: %u bájt", static_cast<unsigned>(data.size()));
 	return data;
 }
 
 bool EspVtServer::save_version(const std::vector<std::uint8_t> &objectPool, const std::vector<std::uint8_t> &versionLabel, isobus::NAME clientNAME)
 {
-	const bool ok = versionStorage.save(clientNAME.get_full_name(), versionLabel, objectPool);
-	poolsChangedCounter++;
-	return ok;
+	// Csak memóriába: a flash írás másodpercekig tart, közben a CAN oldal nem állhat meg
+	versionWrites.append(clientNAME.get_full_name(), versionLabel, objectPool);
+	VT_LOGI(TAG, "Pool mentésre vár: %u bájt", static_cast<unsigned>(objectPool.size()));
+	return true;
 }
 
 bool EspVtServer::delete_version(const std::vector<std::uint8_t> &versionLabel, isobus::NAME clientNAME)
 {
+	versionWrites.cancel(clientNAME.get_full_name(), versionLabel);
 	const bool ok = versionStorage.remove(clientNAME.get_full_name(), versionLabel);
 	poolsChangedCounter++;
 	return ok;
@@ -725,9 +751,28 @@ bool EspVtServer::delete_version(const std::vector<std::uint8_t> &versionLabel, 
 
 bool EspVtServer::delete_all_versions(std::uint8_t versionLabelLength, isobus::NAME clientNAME)
 {
+	versionWrites.cancel_all(clientNAME.get_full_name(), versionLabelLength);
 	const bool ok = versionStorage.remove_all(clientNAME.get_full_name(), versionLabelLength);
 	poolsChangedCounter++;
 	return ok;
+}
+
+bool EspVtServer::take_pending_version(VersionWriteQueue::Job &job)
+{
+	return versionWrites.take(job);
+}
+
+void EspVtServer::finish_pending_version(const VersionWriteQueue::Job &job, bool ok)
+{
+	if (versionWrites.finish(job.id))
+	{
+		versionStorage.remove(job.clientName, job.label); // közben törölte a gép
+	}
+	else if (!ok)
+	{
+		VT_LOGE(TAG, "A pool mentése nem sikerült (a gép legközelebb újra feltölti)");
+	}
+	poolsChangedCounter++;
 }
 
 bool EspVtServer::delete_object_pool(isobus::NAME)

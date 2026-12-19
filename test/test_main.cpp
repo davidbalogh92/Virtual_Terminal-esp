@@ -179,6 +179,63 @@ static void test_storage()
 	CHECK_EQ(storage.list_all().size(), 1u);
 }
 
+static void test_version_write_queue()
+{
+	VersionWriteQueue queue;
+	const std::uint64_t name = 0xA00086000C2E0001ull;
+	const std::vector<std::uint8_t> label = { 'V', 'E', 'R', '0', '0', '0', '1' };
+	const std::vector<std::uint8_t> other = { 'V', 'E', 'R', '0', '0', '0', '2' };
+	std::vector<std::uint8_t> data;
+
+	// Store Version: törlés, majd darabok hozzáfűzése → betölthető, listázható, mielőtt kiíródna
+	queue.cancel(name, label);
+	queue.append(name, label, { 1, 2 });
+	queue.append(name, label, { 3 });
+	CHECK(queue.find(name, label, data));
+	CHECK(data == std::vector<std::uint8_t>({ 1, 2, 3 }));
+	CHECK_EQ(queue.labels(name, 7).size(), 1u);
+	CHECK(queue.labels(name, 32).empty());
+	CHECK(!queue.find(name + 1, label, data));
+
+	// Kiírás: átvétel után is látható, a lezárás után eltűnik
+	VersionWriteQueue::Job job;
+	CHECK(queue.take(job));
+	CHECK(job.data == std::vector<std::uint8_t>({ 1, 2, 3 }));
+	CHECK(!queue.take(job)); // nincs több
+	CHECK(queue.find(name, label, data));
+	CHECK(!queue.finish(job.id));
+	CHECK(queue.empty());
+
+	// Kiírás közbeni újabb Store: a régi írás érvénytelen (törölni kell), az új marad
+	queue.append(name, label, { 4 });
+	CHECK(queue.take(job));
+	queue.cancel(name, label);
+	CHECK(!queue.find(name, label, data));
+	queue.append(name, label, { 5, 6 });
+	CHECK(queue.find(name, label, data));
+	CHECK(data == std::vector<std::uint8_t>({ 5, 6 }));
+	CHECK(queue.finish(job.id)); // törölték közben
+	VersionWriteQueue::Job second;
+	CHECK(queue.take(second));
+	CHECK(second.data == std::vector<std::uint8_t>({ 5, 6 }));
+	CHECK(!queue.finish(second.id));
+
+	// Delete All: csak az adott hosszú címkéket
+	queue.append(name, label, { 7 });
+	queue.append(name, other, { 8 });
+	queue.cancel_all(name, 7);
+	CHECK(queue.empty());
+
+	// Fájlcsere: a save_replace felülír (nem hozzáfűz), és nem hagy ideiglenes fájlt
+	char directory[] = "/tmp/vt_test_XXXXXX";
+	CHECK(nullptr != mkdtemp(directory));
+	VtStorage storage(directory);
+	CHECK(storage.save_replace(name, label, { 1, 2, 3 }));
+	CHECK(storage.save_replace(name, label, { 9 }));
+	CHECK(storage.load(name, label) == std::vector<std::uint8_t>({ 9 }));
+	CHECK_EQ(storage.list_all().size(), 1u);
+}
+
 static void test_aux()
 {
 	using namespace vt_aux;
@@ -282,6 +339,7 @@ int main()
 	test_font_sizes();
 	test_hex();
 	test_storage();
+	test_version_write_queue();
 	test_aux();
 	test_storage_files();
 	std::printf("%d ellenőrzés, %d hiba\n", checks, failures);

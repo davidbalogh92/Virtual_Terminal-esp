@@ -5,6 +5,7 @@
 
 #include <array>
 #include <cstdint>
+#include <list>
 #include <string>
 #include <vector>
 
@@ -24,6 +25,8 @@ public:
 	std::vector<std::vector<std::uint8_t>> list_labels(std::uint64_t clientName, std::size_t labelLength) const;
 	std::vector<std::uint8_t> load(std::uint64_t clientName, const std::vector<std::uint8_t> &label) const;
 	bool save(std::uint64_t clientName, const std::vector<std::uint8_t> &label, const std::vector<std::uint8_t> &data);
+	/// A teljes verzió cseréje: ideiglenes fájlba ír, majd átnevezi (félbeszakadt írás nem marad a címke alatt)
+	bool save_replace(std::uint64_t clientName, const std::vector<std::uint8_t> &label, const std::vector<std::uint8_t> &data);
 	bool remove(std::uint64_t clientName, const std::vector<std::uint8_t> &label);
 	bool remove_all(std::uint64_t clientName, std::size_t labelLength);
 
@@ -62,4 +65,53 @@ private:
 
 	std::string rootDirectory;
 	std::string poolSubdirectory;
+};
+
+/// Késleltetett verzió mentés. A Store Version a CAN feldolgozás közben (szerver mutex alatt) jön;
+/// egy 200-300 kB-os pool flash-re írása több másodperc, ami alatt a VT nem küldene VT státuszt, és
+/// a gépek (3 mp után) elvesztik a terminált, majd újrakezdik a feltöltést. Ezért a mentés csak a
+/// memóriába kerül, a kiírást a UI task végzi a mutex-en kívül. Amíg nincs kint, a lista és a
+/// betöltés innen szolgál ki. Minden függvény a szerver mutex alatt hívandó.
+class VersionWriteQueue
+{
+public:
+	struct Job
+	{
+		std::uint32_t id = 0;
+		std::uint64_t clientName = 0;
+		std::vector<std::uint8_t> label;
+		std::vector<std::uint8_t> data;
+	};
+
+	/// Delete Version: a még ki nem írt mentés eldobva (a kiírás alattit a végén törölni kell)
+	void cancel(std::uint64_t clientName, const std::vector<std::uint8_t> &label);
+	/// Delete All Versions (adott címke hosszal)
+	void cancel_all(std::uint64_t clientName, std::size_t labelLength);
+	/// Save Version: a darab hozzáfűzése (a szerver előtte cancel()-t hív, így ez a teljes új pool)
+	void append(std::uint64_t clientName, const std::vector<std::uint8_t> &label, const std::vector<std::uint8_t> &data);
+	/// A legfrissebb, még ki nem írt (vagy éppen írás alatti) tartalom
+	bool find(std::uint64_t clientName, const std::vector<std::uint8_t> &label, std::vector<std::uint8_t> &data) const;
+	std::vector<std::vector<std::uint8_t>> labels(std::uint64_t clientName, std::size_t labelLength) const;
+
+	/// A kiíró átvesz egy feladatot (másolat); a bejegyzés a finish()-ig látható marad
+	bool take(Job &job);
+	/// Kiírás vége; true = közben törölték, a kiírt fájlt is törölni kell
+	bool finish(std::uint32_t id);
+	bool empty() const
+	{
+		return entries.empty();
+	}
+
+private:
+	struct Entry
+	{
+		std::uint32_t id = 0;
+		std::uint64_t clientName = 0;
+		std::vector<std::uint8_t> label;
+		std::vector<std::uint8_t> data;
+		bool inFlight = false;
+		bool cancelled = false;
+	};
+	std::list<Entry> entries;
+	std::uint32_t nextId = 1;
 };
