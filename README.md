@@ -244,8 +244,11 @@ cmake --build tools/pc_preview/build -j
 
 Fonts: DejaVu (free licence, `main/fonts/LICENSE-DejaVu.txt`).
 
-**Licence / Licenc:** [MIT](LICENSE) – free to use, modify and share, **without any warranty**.
-Third-party components keep their own licences. / Szabadon használható, módosítható és továbbadható,
-**garancia nélkül**; a felhasznált külső könyvtárakra a saját licencük vonatkozik.
+**Licence / Licenc:** [GNU GPL v3](LICENSE) (see also [NOTICE](NOTICE)) – free to use, modify and share; modified
+versions that are distributed must stay open under the same licence. Provided **without any warranty and without
+liability** (GPL sections 15–16). Third-party components keep their own licences. /
+Szabadon használható, módosítható és továbbadható; a továbbadott módosított változatnak is nyíltnak kell maradnia,
+ugyanezzel a licenccel. **Garancia és felelősségvállalás nélkül** (GPL 15–16. pont). A külső könyvtárakra a saját
+licencük vonatkozik.
 
 **Készítette / Made by:** Balogh Dávid & Claude

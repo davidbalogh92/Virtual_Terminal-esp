@@ -1,0 +1,16 @@
+HOME MADE VT – ISOBUS Virtual Terminal on ESP32-P4
+Copyright (C) 2026 Balogh Dávid
+
+This program is free software: you can redistribute it and/or modify it under the terms of the
+GNU General Public License as published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without
+even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General
+Public License (LICENSE) for more details.
+
+Third-party components keep their own licences:
+- AgIsoStack++ (components/agisostack/AgIsoStack-plus-plus) – MIT License
+- LVGL – MIT License
+- DejaVu fonts (main/fonts) – see main/fonts/LICENSE-DejaVu.txt
+- esp_codec_dev (boards/jc8012/esp_codec_dev) – see its own licence file
