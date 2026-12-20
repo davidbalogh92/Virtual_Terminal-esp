@@ -16,7 +16,21 @@ VT only – no Task Controller, no guidance.
 
 > ⚠️ **Work in progress.** The firmware runs on the bench with real implements. The **enclosure, the in-cab power
 > supply and the tractor connector/wiring are still being designed** – the current setup is a test bench, not yet
-> ready for permanent installation in a tractor. Use it at your own risk.
+> ready for permanent installation in a tractor.
+
+#### Please read before you build one
+
+This is a hobby project, shared in the hope that it is useful to others. It is **not a certified ISOBUS (AEF)
+product**, and the fact that it works with my implements is no guarantee that it will work with yours.
+
+The display and the firmware alone are not enough for success. Most of my own problems were not in the software but
+in the wiring: CAN-H and CAN-L were not on the same pins on the joystick and on the ECU harness, and the bus
+termination (120 Ω resistors) was wrong. Before connecting to a real machine, please make sure you know the pinout of
+your harness and **measure the bus** (with power off, about 60 Ω between CAN-H and CAN-L).
+
+Building, connecting and using it – especially on factory ECUs and machines – is **at your own risk**. I cannot take
+responsibility for damage to anyone else's machine, ECU or equipment, or for any consequences of its use. When in
+doubt, test it on a bench first, not on the machine in the field.
 
 ### Hardware
 
@@ -107,7 +121,21 @@ Csak VT – Task Controller és sorvezetés nincs benne.
 
 > ⚠️ **Fejlesztés alatt.** A firmware a tesztpadon valódi gépekkel működik. A **doboz (tokozás), a fülkebeli
 > tápellátás és a traktoros csatlakozó / kábelezés még készül** – a mostani összeállítás tesztpad, még nem végleges
-> traktoros beépítés. Mindenki saját felelősségére használja.
+> traktoros beépítés.
+
+#### Mielőtt megépíted, kérlek olvasd el
+
+Ez egy hobbi projekt, abban a reményben osztom meg, hogy másnak is hasznos lehet. **Nem minősített (AEF) ISOBUS
+termék**, és az, hogy az én gépeimmel működik, nem garancia arra, hogy a tiéddel is fog.
+
+A kijelző és a firmware önmagában nem elég a sikerhez. Nálam a legtöbb gondot nem a szoftver okozta, hanem a
+bekötés: a CAN-H és a CAN-L nem ugyanazon a lábon volt a joystickon és a vezérlő kábelkötegén, és a busz lezárása
+(a 120 Ω-os ellenállások) sem volt jó. Mielőtt valódi gépre kötöd, győződj meg róla, hogy ismered a kábelköteged
+lábkiosztását, és **mérd ki a buszt** (kikapcsolt állapotban CAN-H és CAN-L között kb. 60 Ω legyen).
+
+A megépítés, a bekötés és a használat – különösen gyári vezérlőkre és gépekre – **mindenkinek a saját felelőssége**.
+Más gépéért, vezérlőjéért vagy eszközéért, illetve a használatból eredő következményekért felelősséget nem tudok
+vállalni. Ha bizonytalan vagy, először tesztpadon próbáld ki, ne kint a gépen.
 
 ### Hardver
 
