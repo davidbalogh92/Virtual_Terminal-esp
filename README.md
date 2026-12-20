@@ -10,7 +10,7 @@
 
 A home-made **ISOBUS Virtual Terminal (VT)** for ESP32-P4 touch displays. The goal: tractors without an ISOBUS
 terminal can still operate ISOBUS implements (seeder, fertilizer spreader, sprayer, AUX-N joystick) **without any
-change to the implement's hardware or software**. It also works with factory ECUs (tested with a Müller sprayer ECU).
+change to the implement's hardware or software**. It also works with factory ECUs – so far the only factory ECU tested is the **Müller Sprayer 2 JobComputer**.
 
 VT only – no Task Controller, no guidance.
 
@@ -87,7 +87,7 @@ frame and `?type` – the implement still works.
 
 Saját **ISOBUS Virtual Terminal (VT)** ESP32-P4-es érintőkijelzőkre. Célja: ha a traktorban nincs ISOBUS terminál,
 ez a kijelző kezelje a gépeket (vetőgép, műtrágyaszóró, permetező, AUX-N joystick) **úgy, hogy a gépen se a hardver,
-se a szoftver nem változik**. Gyári vezérlővel is működik (Müller permetező vezérlővel kipróbálva).
+se a szoftver nem változik**. Gyári vezérlővel is működik – eddig gyári vezérlők közül csak a **Müller Sprayer 2 JobComputerrel** volt kipróbálva.
 
 Csak VT – Task Controller és sorvezetés nincs benne.
 
