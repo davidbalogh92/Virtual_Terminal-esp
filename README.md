@@ -26,10 +26,17 @@ VT only – no Task Controller, no guidance.
 | **Guition JC8012P4A1** (10.1", 800×1280 IPS) – [AliExpress](https://www.aliexpress.com/item/1005009086626816.html) | Alternative, larger board. ESP32-P4 + ESP32-C6, 16 MB flash, 32 MB PSRAM, speaker. **No on-board CAN** – needs the module below. Landscape (1 machine) or portrait (2 machines stacked). |
 | **SN65HVD230 CAN module** (3.3 V) – [AliExpress](https://www.aliexpress.com/item/1005013598807000.html) | Only for the 10" board. It has a 120 Ω termination resistor: keep it only if the display is at the end of the bus (measure ~60 Ω between CAN-H and CAN-L with power off). |
 | **14-pin, 0.5 mm FFC cable** (same-side contacts, "type A") + **14-pin 0.5 mm FPC → 2.54 mm adapter board** | Only for the 10" board: connects the EXTEND1 FPC connector to the CAN module. Order the **14-pin** version (a 16-pin cable does not fit). |
-| 5 V power supply (≥ 2–3 A) | Bench: USB-C. Tractor: 12/24 V → 5 V DC-DC converter (being finalised). |
+| 5 V power supply (≥ 2–3 A) | So far both boards have only been run from a **USB power bank** on the test bench. Tractor: 12/24 V → 5 V DC-DC converter and fuse (being designed together with the enclosure). |
+
+| 10" board (JC8012P4A1) – EXTEND1 is the FPC connector at the top left | 7" board – CAN connector (L, H, GND, 5V) |
+|---|---|
+| ![JC8012 board](docs/jc8012_board.jpg) ![JC8012 label](docs/jc8012_label.jpg) | ![Waveshare CAN](docs/waveshare7b_can.jpg) |
+
+On the 7" board the CAN termination is the resistor marked **NC / 120R – CAN** next to the connector; measure the bus
+(about 60 Ω between CAN-H and CAN-L with power off) before connecting to a terminated harness.
 
 If a link no longer works, search for:
-- 10" board: **"Guition JC8012P4A1"** or **"ESP32-P4 10.1 inch 800x1280 JC8012P4A1"** (ESP32-P4 + ESP32-C6, JD9365 panel,
+- 10" board: label on the back: **Model JC8012P4A1C_I_W_Y**, SKU 10153001-V3, "P4-10.1 inch Capacitive touch"; search for **"Guition JC8012P4A1"** or **"ESP32-P4 10.1 inch 800x1280 JC8012P4A1"** (ESP32-P4 + ESP32-C6, JD9365 panel,
   GSL3680 touch, ES8311 audio). Make sure it is the **P4** version (not ESP32-S3).
 - CAN module: **"SN65HVD230 CAN module"** / **"VP230 CAN transceiver board"** – any 3.3 V SN65HVD230 (or TJA1051T/3)
   module with TX, RX, 3V3, GND and CAN-H / CAN-L pins works. Do not use 5 V-only modules (e.g. TJA1050, MCP2551).
@@ -110,10 +117,17 @@ Csak VT – Task Controller és sorvezetés nincs benne.
 | **Guition JC8012P4A1** (10,1", 800×1280 IPS) – [AliExpress](https://www.aliexpress.com/item/1005009086626816.html) | Nagyobb változat. ESP32-P4 + ESP32-C6, 16 MB flash, 32 MB PSRAM, hangszóró. **Nincs rajta CAN** – az alábbi modul kell hozzá. Fekvő (1 gép) vagy álló (2 gép egymás alatt) elrendezés. |
 | **SN65HVD230 CAN modul** (3,3 V) – [AliExpress](https://www.aliexpress.com/item/1005013598807000.html) | Csak a 10"-oshoz. Van rajta 120 Ω-os lezárás: csak akkor maradjon, ha a kijelző a busz végén van (kikapcsolt állapotban CAN-H és CAN-L között kb. 60 Ω legyen). |
 | **14 eres, 0,5 mm-es FFC kábel** (azonos oldali érintkezés, „A” típus) + **14 tűs 0,5 mm FPC → 2,54 mm átalakító panel** | Csak a 10"-oshoz: az EXTEND1 csatlakozót köti a CAN modulhoz. **14 tűset** rendelj (a 16-os nem fér bele). |
-| 5 V tápegység (legalább 2–3 A) | Tesztpadon USB-C. Traktorban 12/24 V → 5 V DC-DC átalakító (véglegesítés alatt). |
+| 5 V tápegység (legalább 2–3 A) | Eddig mindkét lap csak **USB power bankról** ment a tesztpadon. Traktorban 12/24 V → 5 V DC-DC átalakító és biztosíték (a tokozással együtt készül). |
+
+| 10" lap (JC8012P4A1) – az EXTEND1 a bal felső FPC csatlakozó | 7" lap – CAN csatlakozó (L, H, GND, 5V) |
+|---|---|
+| ![JC8012 lap](docs/jc8012_board.jpg) ![JC8012 címke](docs/jc8012_label.jpg) | ![Waveshare CAN](docs/waveshare7b_can.jpg) |
+
+A 7"-os lapon a CAN lezárás a csatlakozó melletti **NC / 120R – CAN** jelölésű ellenállás; lezárt kábelkötegre kötés
+előtt mérd ki a buszt (kikapcsolva CAN-H és CAN-L között kb. 60 Ω legyen).
 
 Ha egy link megszűnne, ezekre keress:
-- 10"-os lap: **„Guition JC8012P4A1”** vagy **„ESP32-P4 10.1 inch 800x1280 JC8012P4A1”** (ESP32-P4 + ESP32-C6, JD9365 panel,
+- 10"-os lap: a hátoldali címkén: **Model JC8012P4A1C_I_W_Y**, SKU 10153001-V3, „P4-10.1 inch Capacitive touch”; keresés: **„Guition JC8012P4A1”** vagy **„ESP32-P4 10.1 inch 800x1280 JC8012P4A1”** (ESP32-P4 + ESP32-C6, JD9365 panel,
   GSL3680 érintő, ES8311 hang). Figyelj, hogy **P4-es** legyen (ne ESP32-S3).
 - CAN modul: **„SN65HVD230 CAN module”** / **„VP230 CAN transceiver board”** – bármelyik 3,3 V-os SN65HVD230 (vagy
   TJA1051T/3) modul jó, amin TX, RX, 3V3, GND és CAN-H / CAN-L kivezetés van. 5 V-os modul (pl. TJA1050, MCP2551) nem jó.
