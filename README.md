@@ -32,6 +32,12 @@ Building, connecting and using it – especially on factory ECUs and machines �
 responsibility for damage to anyone else's machine, ECU or equipment, or for any consequences of its use. When in
 doubt, test it on a bench first, not on the machine in the field.
 
+The licence below covers the software. The **hardware side – choosing the parts, the power supply, fuses, cables,
+connectors and the electrical installation in the vehicle – is done by whoever builds it**, and is their own
+responsibility. Faulty wiring or a missing fuse can damage electronics or even cause a fire. If you are not sure
+about vehicle electrics, have the installation done or checked by a qualified person. I accept no liability for
+damage, fire or injury resulting from building, wiring or installing it.
+
 ### Hardware
 
 | Part | Notes |
@@ -136,6 +142,12 @@ lábkiosztását, és **mérd ki a buszt** (kikapcsolt állapotban CAN-H és CAN
 A megépítés, a bekötés és a használat – különösen gyári vezérlőkre és gépekre – **mindenkinek a saját felelőssége**.
 Más gépéért, vezérlőjéért vagy eszközéért, illetve a használatból eredő következményekért felelősséget nem tudok
 vállalni. Ha bizonytalan vagy, először tesztpadon próbáld ki, ne kint a gépen.
+
+A lenti licenc a szoftverre vonatkozik. A **hardver oldal – az alkatrészek kiválasztása, a tápellátás, a biztosítékok,
+a kábelek, a csatlakozók és a járműbe történő villamos beépítés – annak a dolga és felelőssége, aki megépíti.** A hibás
+bekötés vagy a hiányzó biztosíték elektronikai kárt, akár tüzet is okozhat. Ha nem vagy biztos a járművillamosságban,
+végeztesd vagy ellenőriztesd a beépítést szakemberrel. A megépítésből, bekötésből vagy beépítésből eredő kárért,
+tűzért vagy sérülésért felelősséget nem vállalok.
 
 ### Hardver
 
