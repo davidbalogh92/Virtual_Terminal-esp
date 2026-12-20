@@ -28,6 +28,13 @@ VT only – no Task Controller, no guidance.
 | **14-pin, 0.5 mm FFC cable** (same-side contacts, "type A") + **14-pin 0.5 mm FPC → 2.54 mm adapter board** | Only for the 10" board: connects the EXTEND1 FPC connector to the CAN module. Order the **14-pin** version (a 16-pin cable does not fit). |
 | 5 V power supply (≥ 2–3 A) | Bench: USB-C. Tractor: 12/24 V → 5 V DC-DC converter (being finalised). |
 
+If a link no longer works, search for:
+- 10" board: **"Guition JC8012P4A1"** or **"ESP32-P4 10.1 inch 800x1280 JC8012P4A1"** (ESP32-P4 + ESP32-C6, JD9365 panel,
+  GSL3680 touch, ES8311 audio). Make sure it is the **P4** version (not ESP32-S3).
+- CAN module: **"SN65HVD230 CAN module"** / **"VP230 CAN transceiver board"** – any 3.3 V SN65HVD230 (or TJA1051T/3)
+  module with TX, RX, 3V3, GND and CAN-H / CAN-L pins works. Do not use 5 V-only modules (e.g. TJA1050, MCP2551).
+- Cable: **"FFC 14 pin 0.5 mm type A"** and **"FPC 14P 0.5mm to 2.54mm adapter"**.
+
 #### Wiring the 10" (JC8012) board
 
 Follow the silkscreen labels next to the EXTEND1 connector (always check with a multimeter first):
@@ -104,6 +111,13 @@ Csak VT – Task Controller és sorvezetés nincs benne.
 | **SN65HVD230 CAN modul** (3,3 V) – [AliExpress](https://www.aliexpress.com/item/1005013598807000.html) | Csak a 10"-oshoz. Van rajta 120 Ω-os lezárás: csak akkor maradjon, ha a kijelző a busz végén van (kikapcsolt állapotban CAN-H és CAN-L között kb. 60 Ω legyen). |
 | **14 eres, 0,5 mm-es FFC kábel** (azonos oldali érintkezés, „A” típus) + **14 tűs 0,5 mm FPC → 2,54 mm átalakító panel** | Csak a 10"-oshoz: az EXTEND1 csatlakozót köti a CAN modulhoz. **14 tűset** rendelj (a 16-os nem fér bele). |
 | 5 V tápegység (legalább 2–3 A) | Tesztpadon USB-C. Traktorban 12/24 V → 5 V DC-DC átalakító (véglegesítés alatt). |
+
+Ha egy link megszűnne, ezekre keress:
+- 10"-os lap: **„Guition JC8012P4A1”** vagy **„ESP32-P4 10.1 inch 800x1280 JC8012P4A1”** (ESP32-P4 + ESP32-C6, JD9365 panel,
+  GSL3680 érintő, ES8311 hang). Figyelj, hogy **P4-es** legyen (ne ESP32-S3).
+- CAN modul: **„SN65HVD230 CAN module”** / **„VP230 CAN transceiver board”** – bármelyik 3,3 V-os SN65HVD230 (vagy
+  TJA1051T/3) modul jó, amin TX, RX, 3V3, GND és CAN-H / CAN-L kivezetés van. 5 V-os modul (pl. TJA1050, MCP2551) nem jó.
+- Kábel: **„FFC 14 pin 0.5 mm type A”** és **„FPC 14P 0.5mm to 2.54mm adapter”**.
 
 #### A 10" (JC8012) lap bekötése
 
